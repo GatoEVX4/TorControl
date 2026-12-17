@@ -1,3 +1,3 @@
 Windows tray app (WPF + WPF UI) that installs, runs and controls the Tor Expert Bundle: proxy port, relays per circuit and a live view of the current circuit.
 
-<img src="https://github.com/user-attachments/assets/b57fe1f5-2586-445a-af22-c850eb37c156" />
+<img src="https://github.com/user-attachments/assets/3be39ea0-2412-4b60-9ae7-84a0b7285c6f" />
