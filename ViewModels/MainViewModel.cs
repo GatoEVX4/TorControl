@@ -1,4 +1,4 @@
-﻿using System.Collections.ObjectModel;
+using System.Collections.ObjectModel;
 using System.Windows;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
@@ -43,6 +43,8 @@ public sealed partial class MainViewModel : ObservableObject
         _tor.BootstrapChanged += progress => _dispatcher.BeginInvoke(() => Bootstrap = progress);
         _tor.CircuitChanged += hops => _dispatcher.BeginInvoke(() => OnCircuit(hops));
         _tor.CircuitLoadingChanged += loading => _dispatcher.BeginInvoke(() => IsCircuitLoading = loading);
+        _tor.OnionCircuitChanged += (host, hops) => _dispatcher.BeginInvoke(() => OnOnionCircuit(host, hops));
+        _tor.OnionLoadingChanged += loading => _dispatcher.BeginInvoke(() => IsOnionLoading = loading);
         _initialized = true;
     }
 
@@ -50,6 +52,26 @@ public sealed partial class MainViewModel : ObservableObject
 
     public ObservableCollection<NodeItem> Nodes { get; } = new();
     public ObservableCollection<HopOption> HopOptions { get; } = new();
+    public ObservableCollection<NodeItem> OnionNodes { get; } = new();
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsClearnetTab))]
+    private bool _isOnionTab;
+
+    public bool IsClearnetTab => !IsOnionTab;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasOnionCircuit), nameof(NoOnionCircuit))]
+    private string? _onionHost;
+
+    public bool HasOnionCircuit => OnionNodes.Count > 0;
+    public bool NoOnionCircuit => OnionNodes.Count == 0;
+
+    [RelayCommand]
+    private void ShowClearnetTab() => IsOnionTab = false;
+
+    [RelayCommand]
+    private void ShowOnionTab() => IsOnionTab = true;
 
     public int MinHops => TorService.MinHops;
     public int MaxHops => TorService.MaxHops;
@@ -67,7 +89,11 @@ public sealed partial class MainViewModel : ObservableObject
     private string? _circuitNote;
 
     public bool HasCircuitNote => !string.IsNullOrEmpty(CircuitNote);
-    public bool ShowProgress => IsBusy || (IsRunning && IsCircuitLoading);
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowProgress), nameof(ProgressIndeterminate))]
+    private bool _isOnionLoading;
+
+    public bool ShowProgress => IsBusy || (IsRunning && (IsCircuitLoading || IsOnionLoading));
     public bool ProgressIndeterminate => IsInstalling || !IsBusy;
 
     [ObservableProperty]
@@ -84,6 +110,8 @@ public sealed partial class MainViewModel : ObservableObject
 
     [ObservableProperty]
     private double? _hops;
+
+    public event Action? OnionNoticeRequested;
 
     [ObservableProperty]
     private bool _autoConnect;
@@ -167,13 +195,35 @@ public sealed partial class MainViewModel : ObservableObject
     }
 
     [RelayCommand]
-    private void SelectHops(int value) => Hops = value;
+    private void SelectHops(int value)
+    {
+        Hops = value;
+        if (value == TorService.DefaultHops || _settings.OnionNoticeShown) return;
+        _settings.OnionNoticeShown = true;
+        _settings.Save();
+        OnionNoticeRequested?.Invoke();
+    }
 
     [RelayCommand]
     private void OpenSettings() => IsSettingsOpen = true;
 
     [RelayCommand]
     private void CloseSettings() => IsSettingsOpen = false;
+
+    public async Task DeleteAllDataAsync()
+    {
+        try
+        {
+            await Task.Run(_tor.StopAsync);
+            try { StartupManager.SetEnabled(false); } catch { }
+            await AppPaths.DeleteAllAsync();
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show($"Some files could not be deleted:\n{ex.Message}\n\nFolder: {AppPaths.Root}", "Tor Control");
+        }
+        Application.Current.Shutdown();
+    }
 
     [RelayCommand]
     private void Exit() => Application.Current.Shutdown();
@@ -206,20 +256,34 @@ public sealed partial class MainViewModel : ObservableObject
             ? $"Tor extended a prebuilt circuit to {hops.Count} relays. It picks these on its own when 3 nodes are selected."
             : null;
 
-        if (Nodes.Select(n => n.Fingerprint).SequenceEqual(hops.Select(h => h.Fingerprint))) return;
+        if (!FillNodes(Nodes, hops)) return;
+        OnPropertyChanged(nameof(HasNodes));
+        OnPropertyChanged(nameof(ShowEmptyHint));
+    }
 
-        Nodes.Clear();
+    private void OnOnionCircuit(string? host, IReadOnlyList<CircuitHop> hops)
+    {
+        OnionHost = hops.Count > 0 ? host : null;
+        FillNodes(OnionNodes, hops);
+        OnPropertyChanged(nameof(HasOnionCircuit));
+        OnPropertyChanged(nameof(NoOnionCircuit));
+    }
+
+    private bool FillNodes(ObservableCollection<NodeItem> target, IReadOnlyList<CircuitHop> hops)
+    {
+        if (target.Select(n => n.Fingerprint).SequenceEqual(hops.Select(h => h.Fingerprint))) return false;
+
+        target.Clear();
         foreach (var hop in hops)
         {
             var item = new NodeItem(hop.Fingerprint, hop.Nickname, hop.Address, hop.CountryCode, hop.Role)
             {
                 HideAddress = HideNodeAddresses
             };
-            Nodes.Add(item);
+            target.Add(item);
             _ = LoadFlagAsync(item);
         }
-        OnPropertyChanged(nameof(HasNodes));
-        OnPropertyChanged(nameof(ShowEmptyHint));
+        return true;
     }
 
     private async Task LoadFlagAsync(NodeItem item)
@@ -298,7 +362,7 @@ public sealed partial class MainViewModel : ObservableObject
 
     partial void OnHideNodeAddressesChanged(bool value)
     {
-        foreach (var node in Nodes) node.HideAddress = value;
+        foreach (var node in Nodes.Concat(OnionNodes)) node.HideAddress = value;
         if (!_initialized) return;
         _settings.HideNodeAddresses = value;
         _settings.Save();

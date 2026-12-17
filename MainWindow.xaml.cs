@@ -25,6 +25,7 @@ public partial class MainWindow : Window
     private int _actionsTransitionId;
     private bool _actionsHooked;
     private bool _userMoved;
+    private bool _dialogOpen;
     private System.Windows.Controls.Primitives.ToggleButton? _actionsToggle;
 
     public MainWindow(MainViewModel viewModel)
@@ -35,7 +36,8 @@ public partial class MainWindow : Window
         viewModel.PropertyChanged += OnViewModelPropertyChanged;
 
         Activated += (_, _) => _activated = true;
-        Deactivated += (_, _) => { if (_activated && !_viewModel.KeepOpen) HidePopup(); };
+        Deactivated += (_, _) => { if (_activated && !_viewModel.KeepOpen && !_dialogOpen) HidePopup(); };
+        viewModel.OnionNoticeRequested += () => Dispatcher.BeginInvoke(ShowOnionNoticeAsync);
         SizeChanged += (_, _) =>
         {
             if (!IsVisible) return;
@@ -114,6 +116,57 @@ public partial class MainWindow : Window
     }
 
     private void OnExitClick(object sender, RoutedEventArgs e) => _viewModel.ExitCommand.Execute(null);
+
+    private async void OnDeleteDataClick(object sender, RoutedEventArgs e)
+    {
+        _dialogOpen = true;
+        Wpf.Ui.Controls.MessageBoxResult result;
+        try
+        {
+            var dialog = new Wpf.Ui.Controls.MessageBox
+            {
+                Owner = this,
+                Topmost = true,
+                Title = "Delete all app data?",
+                Content = "This stops Tor and permanently deletes the downloaded Tor bundle, its data, your settings, cached flags and logs. The app closes afterwards.",
+                PrimaryButtonText = "Delete",
+                PrimaryButtonAppearance = Wpf.Ui.Controls.ControlAppearance.Danger,
+                CloseButtonText = "Cancel"
+            };
+            result = await dialog.ShowDialogAsync();
+        }
+        finally
+        {
+            _dialogOpen = false;
+            if (IsVisible) Activate();
+        }
+
+        if (result != Wpf.Ui.Controls.MessageBoxResult.Primary) return;
+        IsEnabled = false;
+        await _viewModel.DeleteAllDataAsync();
+    }
+
+    private async Task ShowOnionNoticeAsync()
+    {
+        _dialogOpen = true;
+        try
+        {
+            var dialog = new Wpf.Ui.Controls.MessageBox
+            {
+                Owner = IsVisible ? this : null,
+                Topmost = true,
+                Title = "Onion sites",
+                Content = "The number of relays only applies to regular sites. Onion (.onion) sites always use Tor's own circuits, whatever number you pick.",
+                CloseButtonText = "OK"
+            };
+            await dialog.ShowDialogAsync();
+        }
+        finally
+        {
+            _dialogOpen = false;
+            if (IsVisible) Activate();
+        }
+    }
 
     private void OnNewCircuitClick(object sender, RoutedEventArgs e)
     {

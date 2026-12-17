@@ -37,6 +37,7 @@ public sealed partial class TorService
 
     private readonly TorInstaller _installer = new();
     private readonly ConcurrentDictionary<string, string> _circuitStatus = new();
+    private readonly ConcurrentDictionary<string, string> _circuitPurpose = new();
     private readonly ConcurrentDictionary<string, TaskCompletionSource<bool>> _circuitWaiters = new();
     private readonly ConcurrentDictionary<string, int> _streamAttempts = new();
     private readonly ConcurrentDictionary<string, (string Address, string Country)> _relayLookup = new();
@@ -64,6 +65,38 @@ public sealed partial class TorService
     public event Action<int>? BootstrapChanged;
     public event Action<IReadOnlyList<CircuitHop>>? CircuitChanged;
     public event Action<bool>? CircuitLoadingChanged;
+    public event Action<string?, IReadOnlyList<CircuitHop>>? OnionCircuitChanged;
+
+    private volatile string? _onionCircuitId;
+    private volatile string? _onionHost;
+    private readonly ConcurrentDictionary<string, byte> _pendingOnionStreams = new();
+    private bool _onionLoading;
+
+    public event Action<bool>? OnionLoadingChanged;
+
+    private void TrackOnionStream(string[] parts)
+    {
+        var streamId = parts[1];
+        var status = parts[2];
+        var host = parts.Length > 4 ? parts[4].Split(':')[0] : string.Empty;
+
+        if (status == "NEW" && host.EndsWith(".onion", StringComparison.OrdinalIgnoreCase))
+            _pendingOnionStreams[streamId] = 0;
+        else if (status is "SUCCEEDED" or "FAILED" or "CLOSED")
+            _pendingOnionStreams.TryRemove(streamId, out _);
+        else
+            return;
+
+        UpdateOnionLoading();
+    }
+
+    private void UpdateOnionLoading()
+    {
+        var loading = !_pendingOnionStreams.IsEmpty;
+        if (loading == _onionLoading) return;
+        _onionLoading = loading;
+        OnionLoadingChanged?.Invoke(loading);
+    }
 
     public bool IsCircuitLoading { get; private set; }
     public bool UsesCustomCircuits => CustomMode;
@@ -82,6 +115,9 @@ public sealed partial class TorService
     private static partial Regex LogRegex();
 
     private bool CustomMode => _hops != DefaultHops;
+
+    private static bool IsExitPurpose(string purpose) => purpose is "GENERAL" or "CONFLUX_LINKED";
+    private volatile bool _controllerAttaches;
 
     public async Task StartAsync(int socksPort, int hops)
     {
@@ -357,12 +393,19 @@ public sealed partial class TorService
 
         _customCircuitId = null;
         _displayedCircuitId = null;
+        _controllerAttaches = false;
         _circuitStatus.Clear();
+        _circuitPurpose.Clear();
         _streamAttempts.Clear();
         foreach (var waiter in _circuitWaiters.Values) waiter.TrySetResult(false);
         _circuitWaiters.Clear();
         SetCircuitLoading(false);
+        _onionCircuitId = null;
+        _onionHost = null;
+        _pendingOnionStreams.Clear();
+        UpdateOnionLoading();
         CircuitChanged?.Invoke(Array.Empty<CircuitHop>());
+        OnionCircuitChanged?.Invoke(null, Array.Empty<CircuitHop>());
     }
 
     private void SetStatus(TorStatus status, string message)
@@ -377,10 +420,18 @@ public sealed partial class TorService
         if (control == null) return;
 
         SetCircuitLoading(true);
-        await CloseCustomCircuitAsync().ConfigureAwait(false);
         if (CustomMode)
         {
-            await control.SendAsync("SETCONF __LeaveStreamsUnattached=1").ConfigureAwait(false);
+            await CloseCustomCircuitAsync().ConfigureAwait(false);
+            var tuned = await control.SendAsync(
+                "SETCONF __LeaveStreamsUnattached=1 LearnCircuitBuildTimeout=0 CircuitBuildTimeout=60 CircuitStreamTimeout=40").ConfigureAwait(false);
+            if (!tuned.IsOk)
+            {
+                AppLog.Write("Long-circuit timeouts rejected: " + tuned.Message);
+                tuned = await control.SendAsync("SETCONF __LeaveStreamsUnattached=1").ConfigureAwait(false);
+            }
+            _controllerAttaches = tuned.IsOk;
+            if (!tuned.IsOk) AppLog.Write("Could not take over stream attachment: " + tuned.Message);
             try
             {
                 await EnsureCustomCircuitAsync().ConfigureAwait(false);
@@ -391,18 +442,22 @@ public sealed partial class TorService
         }
         else
         {
-            await control.SendAsync("SETCONF __LeaveStreamsUnattached=0").ConfigureAwait(false);
+            await control.SendAsync(
+                "RESETCONF __LeaveStreamsUnattached LearnCircuitBuildTimeout CircuitBuildTimeout CircuitStreamTimeout").ConfigureAwait(false);
+            _controllerAttaches = false;
+            await CloseCustomCircuitAsync().ConfigureAwait(false);
         }
         _displayedCircuitId = null;
         await RefreshCircuitAsync().ConfigureAwait(false);
     }
 
-    private async Task CloseCustomCircuitAsync()
+    private async Task CloseCustomCircuitAsync(string? reason = null)
     {
         var id = _customCircuitId;
         _customCircuitId = null;
         if (id != null && _control != null)
         {
+            if (reason != null) AppLog.Write($"Closing circuit {id}: {reason}");
             try { await _control.SendAsync($"CLOSECIRCUIT {id}").ConfigureAwait(false); } catch { }
         }
     }
@@ -418,6 +473,7 @@ public sealed partial class TorService
                 OnCircuitEvent(parts);
                 break;
             case "STREAM" when parts.Length >= 4:
+                TrackOnionStream(parts);
                 _ = Task.Run(() => OnStreamEventAsync(parts));
                 break;
         }
@@ -428,6 +484,8 @@ public sealed partial class TorService
         var id = parts[1];
         var status = parts[2];
         _circuitStatus[id] = status;
+        var purposeToken = parts.FirstOrDefault(p => p.StartsWith("PURPOSE=", StringComparison.Ordinal));
+        if (purposeToken != null) _circuitPurpose[id] = purposeToken["PURPOSE=".Length..];
 
         if (status is "BUILT" or "FAILED" or "CLOSED" && _circuitWaiters.TryRemove(id, out var waiter))
             waiter.TrySetResult(status == "BUILT");
@@ -435,6 +493,15 @@ public sealed partial class TorService
         if (status is "FAILED" or "CLOSED")
         {
             _circuitStatus.TryRemove(id, out _);
+            _circuitPurpose.TryRemove(id, out _);
+            if (id == _customCircuitId || id == _displayedCircuitId)
+                AppLog.Write($"Circuit {id} {status}: " + string.Join(' ', parts.Where(p => p.Contains("REASON="))));
+            if (id == _onionCircuitId)
+            {
+                _onionCircuitId = null;
+                _onionHost = null;
+                _ = Task.Run(RefreshOnionCircuitAsync);
+            }
             if (id == _customCircuitId)
             {
                 _customCircuitId = null;
@@ -474,15 +541,31 @@ public sealed partial class TorService
         var status = parts[2];
         var circuitId = parts[3];
 
+        var streamHost = parts.Length > 4 ? parts[4].Split(':')[0] : string.Empty;
+        var isOnion = streamHost.EndsWith(".onion", StringComparison.OrdinalIgnoreCase);
+
         if (status is "CLOSED" or "FAILED")
         {
             _streamAttempts.TryRemove(streamId, out _);
             return;
         }
 
-        if (!CustomMode)
+        if (status == "SUCCEEDED" && circuitId != "0" && isOnion)
         {
-            if (status != "SUCCEEDED" || circuitId == "0") return;
+            if (circuitId != _onionCircuitId || streamHost != _onionHost)
+            {
+                _onionCircuitId = circuitId;
+                _onionHost = streamHost;
+                await RefreshOnionCircuitAsync().ConfigureAwait(false);
+            }
+            return;
+        }
+
+        if (!_controllerAttaches)
+        {
+            if (CustomMode || status != "SUCCEEDED" || circuitId == "0") return;
+            if (parts.Length > 4 && parts[4].Split(':')[0].EndsWith(".onion", StringComparison.OrdinalIgnoreCase)) return;
+            if (_circuitPurpose.TryGetValue(circuitId, out var purpose) && !IsExitPurpose(purpose)) return;
             if (circuitId == _displayedCircuitId)
             {
                 _displayedHasTraffic = true;
@@ -499,10 +582,27 @@ public sealed partial class TorService
         if (status is not ("NEW" or "NEWRESOLVE" or "DETACHED") || circuitId != "0") return;
         if (parts.Any(p => p.StartsWith("PURPOSE=", StringComparison.Ordinal) && p != "PURPOSE=USER")) return;
 
+        var target = parts.Length > 4 ? parts[4] : string.Empty;
+        var separator = target.LastIndexOf(':');
+        var host = separator > 0 ? target[..separator] : target;
+        if (host.EndsWith(".onion", StringComparison.OrdinalIgnoreCase))
+        {
+            try
+            {
+                var handOff = await control.SendAsync($"ATTACHSTREAM {streamId} 0").ConfigureAwait(false);
+                if (!handOff.IsOk) AppLog.Write($"Hand off onion stream {streamId} failed: {handOff.Message}");
+            }
+            catch
+            {
+            }
+            return;
+        }
+
+        var refusedByExit = parts.Any(p => p.Contains("REASON=EXITPOLICY", StringComparison.Ordinal));
         var attempts = _streamAttempts.AddOrUpdate(streamId, 1, (_, n) => n + 1);
         try
         {
-            if (attempts > 3)
+            if (attempts > 3 || refusedByExit)
             {
                 await control.SendAsync($"CLOSESTREAM {streamId} 1").ConfigureAwait(false);
                 return;
@@ -513,8 +613,14 @@ public sealed partial class TorService
                 var circuit = await EnsureCustomCircuitAsync().ConfigureAwait(false);
                 var reply = await control.SendAsync($"ATTACHSTREAM {streamId} {circuit}").ConfigureAwait(false);
                 if (reply.IsOk) return;
-                if (reply.Code == "552" && reply.Message.Contains("stream", StringComparison.OrdinalIgnoreCase)) return;
-                if (_customCircuitId == circuit) await CloseCustomCircuitAsync().ConfigureAwait(false);
+                if (reply.Message.Contains("not managed by controller", StringComparison.OrdinalIgnoreCase)) return;
+                if (reply.Message.Contains("stream", StringComparison.OrdinalIgnoreCase)
+                    && !reply.Message.Contains("circuit", StringComparison.OrdinalIgnoreCase)) return;
+
+                var circuitGone = !_circuitStatus.TryGetValue(circuit, out var circuitState) || circuitState != "BUILT";
+                AppLog.Write($"Attach stream {streamId} to circuit {circuit} failed: {reply.Message}");
+                if (!circuitGone) break;
+                if (_customCircuitId == circuit) await CloseCustomCircuitAsync("unusable").ConfigureAwait(false);
             }
             await control.SendAsync($"CLOSESTREAM {streamId} 1").ConfigureAwait(false);
         }
@@ -559,7 +665,7 @@ public sealed partial class TorService
                 bool built;
                 try
                 {
-                    built = await waiter.Task.WaitAsync(TimeSpan.FromSeconds(30)).ConfigureAwait(false);
+                    built = await waiter.Task.WaitAsync(TimeSpan.FromSeconds(65)).ConfigureAwait(false);
                 }
                 catch (TimeoutException)
                 {
@@ -657,7 +763,7 @@ public sealed partial class TorService
     private static List<RelayInfo>? PickPath(List<RelayInfo> relays, int hops)
     {
         static bool Usable(RelayInfo r) =>
-            r.Flags.Contains("Running") && r.Flags.Contains("Valid") && r.Flags.Contains("Fast");
+            r.Flags.Contains("Running") && r.Flags.Contains("Valid") && r.Flags.Contains("Fast") && r.Flags.Contains("Stable");
 
         var usedSubnets = new HashSet<string>();
         var usedIds = new HashSet<string>();
@@ -684,7 +790,7 @@ public sealed partial class TorService
         }
 
         var exit = Pick(r => r.Flags.Contains("Exit") && !r.Flags.Contains("BadExit"));
-        var guard = Pick(r => r.Flags.Contains("Guard") && r.Flags.Contains("Stable"));
+        var guard = Pick(r => r.Flags.Contains("Guard"));
         if (exit == null || guard == null) return null;
 
         var path = new List<RelayInfo> { guard };
@@ -722,11 +828,14 @@ public sealed partial class TorService
             }
             else
             {
-                selected = circuits.FirstOrDefault(p => p[0] == _displayedCircuitId);
+                static bool ExitCircuit(string[] p) =>
+                    p.Any(t => t.StartsWith("PURPOSE=", StringComparison.Ordinal) && IsExitPurpose(t["PURPOSE=".Length..]));
+
+                selected = circuits.FirstOrDefault(p => p[0] == _displayedCircuitId && ExitCircuit(p));
                 if (selected == null)
                 {
                     selected = circuits
-                        .Where(p => p.Contains("PURPOSE=GENERAL") && !p.Any(t => t.StartsWith("BUILD_FLAGS=", StringComparison.Ordinal)
+                        .Where(p => ExitCircuit(p) && !p.Any(t => t.StartsWith("BUILD_FLAGS=", StringComparison.Ordinal)
                             && (t.Contains("IS_INTERNAL") || t.Contains("ONEHOP_TUNNEL"))))
                         .OrderByDescending(p => int.TryParse(p[0], out var n) ? n : 0)
                         .FirstOrDefault();
@@ -742,20 +851,65 @@ public sealed partial class TorService
                 return;
             }
 
-            var hops = selected[2].Split(',');
-            var result = new List<CircuitHop>();
-            for (var i = 0; i < hops.Length; i++)
-            {
-                var hop = hops[i].TrimStart('$');
-                var separator = hop.IndexOfAny(new[] { '~', '=' });
-                var fingerprint = separator >= 0 ? hop[..separator] : hop;
-                var nickname = separator >= 0 ? hop[(separator + 1)..] : fingerprint[..8];
-                var (address, country) = await LookupRelayAsync(control, fingerprint).ConfigureAwait(false);
-                var role = i == 0 ? (CustomMode ? "Entry" : "Guard") : i == hops.Length - 1 ? "Exit" : "Middle";
-                result.Add(new CircuitHop(fingerprint, nickname, address, country, role));
-            }
+            var entryRole = CustomMode ? "Entry" : "Guard";
+            var result = await BuildHopsAsync(control, selected[2], (i, count) =>
+                i == 0 ? entryRole : i == count - 1 ? "Exit" : "Middle").ConfigureAwait(false);
             SetCircuitLoading(false);
             CircuitChanged?.Invoke(result);
+        }
+        catch
+        {
+        }
+        finally
+        {
+            _refreshLock.Release();
+        }
+    }
+
+    private async Task<List<CircuitHop>> BuildHopsAsync(TorControlClient control, string path, Func<int, int, string> role)
+    {
+        var hops = path.Split(',');
+        var result = new List<CircuitHop>();
+        for (var i = 0; i < hops.Length; i++)
+        {
+            var hop = hops[i].TrimStart('$');
+            var separator = hop.IndexOfAny(new[] { '~', '=' });
+            var fingerprint = separator >= 0 ? hop[..separator] : hop;
+            var nickname = separator >= 0 ? hop[(separator + 1)..] : fingerprint[..Math.Min(8, fingerprint.Length)];
+            var (address, country) = await LookupRelayAsync(control, fingerprint).ConfigureAwait(false);
+            result.Add(new CircuitHop(fingerprint, nickname, address, country, role(i, hops.Length)));
+        }
+        return result;
+    }
+
+    private async Task RefreshOnionCircuitAsync()
+    {
+        var control = _control;
+        var id = _onionCircuitId;
+        if (control == null || Status != TorStatus.Running) return;
+        if (id == null)
+        {
+            OnionCircuitChanged?.Invoke(null, Array.Empty<CircuitHop>());
+            return;
+        }
+
+        await _refreshLock.WaitAsync().ConfigureAwait(false);
+        try
+        {
+            var reply = await control.SendAsync("GETINFO circuit-status").ConfigureAwait(false);
+            var line = (reply.GetInfo("circuit-status") ?? string.Empty)
+                .Split('\n', StringSplitOptions.RemoveEmptyEntries)
+                .Select(l => l.Trim().Split(' '))
+                .FirstOrDefault(p => p.Length >= 3 && p[0] == id && p[2].StartsWith('$'));
+            if (line == null)
+            {
+                OnionCircuitChanged?.Invoke(null, Array.Empty<CircuitHop>());
+                return;
+            }
+
+            var hops = await BuildHopsAsync(control, line[2], (i, count) =>
+                i == 0 ? "Guard" : i == count - 1 ? "Rendezvous" : "Middle").ConfigureAwait(false);
+            OnionCircuitChanged?.Invoke(_onionHost, hops);
         }
         catch
         {

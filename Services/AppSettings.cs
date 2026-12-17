@@ -10,6 +10,7 @@ public sealed class AppSettings
     public bool AutoConnect { get; set; } = true;
     public bool KeepOpen { get; set; }
     public bool HideNodeAddresses { get; set; }
+    public bool OnionNoticeShown { get; set; }
 
     private static readonly JsonSerializerOptions Options = new() { WriteIndented = true };
 
