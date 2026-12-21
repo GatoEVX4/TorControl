@@ -7,12 +7,12 @@
     xmlns:vm="clr-namespace:TorControl.ViewModels"
     Title="Tor Control"
     Width="360"
+    Height="600"
     AllowsTransparency="True"
     Background="Transparent"
     Left="-10000"
     ResizeMode="NoResize"
     ShowInTaskbar="False"
-    SizeToContent="Height"
     Top="-10000"
     Topmost="True"
     UseLayoutRounding="True"
@@ -181,6 +181,7 @@
                         <ColumnDefinition Width="*" />
                         <ColumnDefinition Width="Auto" />
                         <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
                     <Ellipse
                         Width="10"
@@ -204,6 +205,21 @@
                         Width="{Binding ActualHeight, ElementName=ConnectButton}"
                         Height="{Binding ActualHeight, ElementName=ConnectButton}"
                         MinHeight="0"
+                        Margin="0,0,2,0"
+                        Padding="0"
+                        VerticalAlignment="Center"
+                        Appearance="Transparent"
+                        Command="{Binding OpenSitesCommand}"
+                        ToolTip="Onion sites">
+                        <ui:Button.Icon>
+                            <ui:SymbolIcon Symbol="Globe24" />
+                        </ui:Button.Icon>
+                    </ui:Button>
+                    <ui:Button
+                        Grid.Column="3"
+                        Width="{Binding ActualHeight, ElementName=ConnectButton}"
+                        Height="{Binding ActualHeight, ElementName=ConnectButton}"
+                        MinHeight="0"
                         Margin="0,0,6,0"
                         Padding="0"
                         VerticalAlignment="Center"
@@ -216,7 +232,7 @@
                     </ui:Button>
                     <ui:SplitButton
                         x:Name="ConnectButton"
-                        Grid.Column="3"
+                        Grid.Column="4"
                         MinWidth="130"
                         Appearance="Primary"
                         Background="{DynamicResource AccentFillColorDefaultBrush}"
@@ -439,90 +455,373 @@
                         Style="{StaticResource SecondaryText}"
                         Text="{Binding Footer}" />
 
-                    <StackPanel>
-                        <TextBlock Style="{StaticResource SectionLabel}" Text="PROXY" />
-                        <ui:Card Margin="0,0,0,16" Padding="14,12">
-                            <Grid>
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="Auto" />
-                                    <ColumnDefinition Width="*" />
-                                </Grid.ColumnDefinitions>
-                                <TextBlock
-                                    Margin="2,0,10,0"
-                                    VerticalAlignment="Center"
-                                    Foreground="{DynamicResource TextFillColorSecondaryBrush}"
-                                    Text="127.0.0.1 :" />
-                                <ui:NumberBox
-                                    Grid.Column="1"
-                                    ClearButtonEnabled="False"
-                                    MaxDecimalPlaces="0"
-                                    Maximum="65535"
-                                    Minimum="1"
-                                    SmallChange="1"
-                                    SpinButtonPlacementMode="Hidden"
-                                    Value="{Binding SocksPort, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
-                            </Grid>
-                        </ui:Card>
-
-                        <TextBlock Style="{StaticResource SectionLabel}" Text="GENERAL" />
-                        <ui:Card Padding="14,6">
-                            <StackPanel>
-                                <Grid Margin="0,8">
-                                    <StackPanel Margin="0,0,60,0" VerticalAlignment="Center">
-                                        <TextBlock Style="{StaticResource SettingTitle}" Text="Start with Windows" />
-                                        <TextBlock Style="{StaticResource SecondaryText}" Text="Launch minimized to the tray" />
-                                    </StackPanel>
-                                    <ui:ToggleSwitch HorizontalAlignment="Right" IsChecked="{Binding StartWithWindows, Mode=TwoWay}" />
-                                </Grid>
-                                <Separator Opacity="0.3" />
-                                <Grid Margin="0,8">
-                                    <StackPanel Margin="0,0,60,0" VerticalAlignment="Center">
-                                        <TextBlock Style="{StaticResource SettingTitle}" Text="Connect on launch" />
-                                        <TextBlock Style="{StaticResource SecondaryText}" Text="Start Tor when the app opens" />
-                                    </StackPanel>
-                                    <ui:ToggleSwitch HorizontalAlignment="Right" IsChecked="{Binding AutoConnect, Mode=TwoWay}" />
-                                </Grid>
-                                <Separator Opacity="0.3" />
-                                <Grid Margin="0,8">
-                                    <StackPanel Margin="0,0,60,0" VerticalAlignment="Center">
-                                        <TextBlock Style="{StaticResource SettingTitle}" Text="Keep window open" />
-                                        <TextBlock Style="{StaticResource SecondaryText}" Text="Don't hide when clicking outside" />
-                                    </StackPanel>
-                                    <ui:ToggleSwitch HorizontalAlignment="Right" IsChecked="{Binding KeepOpen, Mode=TwoWay}" />
-                                </Grid>
-                                <Separator Opacity="0.3" />
-                                <Grid Margin="0,8">
-                                    <StackPanel Margin="0,0,60,0" VerticalAlignment="Center">
-                                        <TextBlock Style="{StaticResource SettingTitle}" Text="Hide node IPs" />
-                                        <TextBlock Style="{StaticResource SecondaryText}" Text="Show only the country in the circuit list" />
-                                    </StackPanel>
-                                    <ui:ToggleSwitch HorizontalAlignment="Right" IsChecked="{Binding HideNodeAddresses, Mode=TwoWay}" />
-                                </Grid>
-                            </StackPanel>
-                        </ui:Card>
-
-                        <TextBlock
-                            Margin="2,16,0,8"
-                            Style="{StaticResource SectionLabel}"
-                            Text="DATA" />
-                        <ui:Card Padding="14,6">
-                            <Grid Margin="0,8">
-                                <StackPanel Margin="0,0,90,0" VerticalAlignment="Center">
-                                    <TextBlock Style="{StaticResource SettingTitle}" Text="Delete all app data" />
+                    <ScrollViewer Focusable="False" VerticalScrollBarVisibility="Auto">
+                        <StackPanel>
+                            <TextBlock Style="{StaticResource SectionLabel}" Text="PROXY" />
+                            <ui:Card Margin="0,0,0,16" Padding="14,12">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="*" />
+                                    </Grid.ColumnDefinitions>
                                     <TextBlock
-                                        Style="{StaticResource SecondaryText}"
-                                        Text="Removes Tor, settings, cache and logs, then closes the app"
-                                        TextWrapping="Wrap" />
+                                        Margin="2,0,10,0"
+                                        VerticalAlignment="Center"
+                                        Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                                        Text="127.0.0.1 :" />
+                                    <ui:NumberBox
+                                        Grid.Column="1"
+                                        ClearButtonEnabled="False"
+                                        MaxDecimalPlaces="0"
+                                        Maximum="65535"
+                                        Minimum="1"
+                                        SmallChange="1"
+                                        SpinButtonPlacementMode="Hidden"
+                                        Value="{Binding SocksPort, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                                </Grid>
+                            </ui:Card>
+
+                            <TextBlock Style="{StaticResource SectionLabel}" Text="GENERAL" />
+                            <ui:Card Padding="14,6">
+                                <StackPanel>
+                                    <Grid Margin="0,8">
+                                        <StackPanel Margin="0,0,60,0" VerticalAlignment="Center">
+                                            <TextBlock Style="{StaticResource SettingTitle}" Text="Start with Windows" />
+                                            <TextBlock Style="{StaticResource SecondaryText}" Text="Launch minimized to the tray" />
+                                        </StackPanel>
+                                        <ui:ToggleSwitch HorizontalAlignment="Right" IsChecked="{Binding StartWithWindows, Mode=TwoWay}" />
+                                    </Grid>
+                                    <Separator Opacity="0.3" />
+                                    <Grid Margin="0,8">
+                                        <StackPanel Margin="0,0,60,0" VerticalAlignment="Center">
+                                            <TextBlock Style="{StaticResource SettingTitle}" Text="Connect on launch" />
+                                            <TextBlock Style="{StaticResource SecondaryText}" Text="Start Tor when the app opens" />
+                                        </StackPanel>
+                                        <ui:ToggleSwitch HorizontalAlignment="Right" IsChecked="{Binding AutoConnect, Mode=TwoWay}" />
+                                    </Grid>
+                                    <Separator Opacity="0.3" />
+                                    <Grid Margin="0,8">
+                                        <StackPanel Margin="0,0,60,0" VerticalAlignment="Center">
+                                            <TextBlock Style="{StaticResource SettingTitle}" Text="Keep window open" />
+                                            <TextBlock Style="{StaticResource SecondaryText}" Text="Don't hide when clicking outside" />
+                                        </StackPanel>
+                                        <ui:ToggleSwitch HorizontalAlignment="Right" IsChecked="{Binding KeepOpen, Mode=TwoWay}" />
+                                    </Grid>
+                                    <Separator Opacity="0.3" />
+                                    <Grid Margin="0,8">
+                                        <StackPanel Margin="0,0,60,0" VerticalAlignment="Center">
+                                            <TextBlock Style="{StaticResource SettingTitle}" Text="Hide node IPs" />
+                                            <TextBlock Style="{StaticResource SecondaryText}" Text="Show only the country in the circuit list" />
+                                        </StackPanel>
+                                        <ui:ToggleSwitch HorizontalAlignment="Right" IsChecked="{Binding HideNodeAddresses, Mode=TwoWay}" />
+                                    </Grid>
                                 </StackPanel>
+                            </ui:Card>
+
+                            <TextBlock
+                                Margin="2,16,0,8"
+                                Style="{StaticResource SectionLabel}"
+                                Text="DATA" />
+                            <ui:Card Padding="14,6">
+                                <Grid Margin="0,8">
+                                    <StackPanel Margin="0,0,90,0" VerticalAlignment="Center">
+                                        <TextBlock Style="{StaticResource SettingTitle}" Text="Delete all app data" />
+                                        <TextBlock
+                                            Style="{StaticResource SecondaryText}"
+                                            Text="Removes Tor, settings, onion sites, cache and logs, then closes the app"
+                                            TextWrapping="Wrap" />
+                                    </StackPanel>
+                                    <ui:Button
+                                        HorizontalAlignment="Right"
+                                        VerticalAlignment="Center"
+                                        Appearance="Danger"
+                                        Click="OnDeleteDataClick"
+                                        Content="Delete" />
+                                </Grid>
+                            </ui:Card>
+                        </StackPanel>
+                    </ScrollViewer>
+                </DockPanel>
+            </Border>
+
+            <Border
+                x:Name="SitesPage"
+                Background="{DynamicResource ApplicationBackgroundBrush}"
+                CornerRadius="{StaticResource InnerCornerRadius}"
+                Opacity="0"
+                Visibility="Collapsed">
+                <Border.RenderTransform>
+                    <TranslateTransform x:Name="SitesTranslate" />
+                </Border.RenderTransform>
+                <DockPanel Margin="16,16,16,12">
+                    <Grid Margin="0,0,0,16" DockPanel.Dock="Top">
+                        <StackPanel VerticalAlignment="Center" Orientation="Horizontal">
+                            <ui:Button
+                                Padding="8,4"
+                                Appearance="Transparent"
+                                Command="{Binding CloseSitesCommand}"
+                                ToolTip="Back">
+                                <ui:Button.Icon>
+                                    <ui:SymbolIcon Symbol="ArrowLeft24" />
+                                </ui:Button.Icon>
+                            </ui:Button>
+                            <TextBlock
+                                Margin="10,0,0,0"
+                                VerticalAlignment="Center"
+                                FontSize="17"
+                                FontWeight="SemiBold"
+                                Foreground="{DynamicResource TextFillColorPrimaryBrush}"
+                                Text="Onion sites" />
+                        </StackPanel>
+                    </Grid>
+
+                    <Border
+                        Margin="0,0,0,12"
+                        Padding="12,8"
+                        Background="#33F06464"
+                        CornerRadius="6"
+                        DockPanel.Dock="Top"
+                        Visibility="{Binding HasSiteError, Converter={StaticResource BoolToVisibility}}">
+                        <TextBlock
+                            FontSize="12"
+                            Foreground="#FFF4A5A5"
+                            Text="{Binding SiteError}"
+                            TextWrapping="Wrap" />
+                    </Border>
+
+                    <Grid>
+                        <DockPanel Visibility="{Binding IsSiteListMode, Converter={StaticResource BoolToVisibility}}">
+                            <StackPanel DockPanel.Dock="Bottom">
                                 <ui:Button
-                                    HorizontalAlignment="Right"
-                                    VerticalAlignment="Center"
-                                    Appearance="Danger"
-                                    Click="OnDeleteDataClick"
-                                    Content="Delete" />
-                            </Grid>
-                        </ui:Card>
-                    </StackPanel>
+                                    HorizontalAlignment="Stretch"
+                                    Appearance="Primary"
+                                    Command="{Binding ShowAddSiteCommand}"
+                                    Content="New site">
+                                    <ui:Button.Icon>
+                                        <ui:SymbolIcon Symbol="Add24" />
+                                    </ui:Button.Icon>
+                                </ui:Button>
+                                <TextBlock
+                                    Margin="2,10,0,4"
+                                    FontSize="11"
+                                    Style="{StaticResource SecondaryText}"
+                                    Text="Sites are online while Tor is connected. Anyone who has the address can reach the local port."
+                                    TextWrapping="Wrap" />
+                            </StackPanel>
+                            <TextBlock
+                                DockPanel.Dock="Top"
+                                Style="{StaticResource SectionLabel}"
+                                Text="YOUR SITES" />
+                            <TextBlock
+                                Margin="2,0,0,16"
+                                DockPanel.Dock="Top"
+                                Style="{StaticResource SecondaryText}"
+                                Text="No sites yet. Add one to publish a local server as a .onion address."
+                                TextWrapping="Wrap"
+                                Visibility="{Binding NoOnionSites, Converter={StaticResource BoolToVisibility}}" />
+                            <ScrollViewer
+                                Margin="0,0,0,8"
+                                VerticalScrollBarVisibility="Auto"
+                                Visibility="{Binding HasOnionSites, Converter={StaticResource BoolToVisibility}}">
+                                <ItemsControl ItemsSource="{Binding OnionSites}">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate DataType="{x:Type vm:OnionSiteItem}">
+                                            <ui:Card Margin="0,0,0,8" Padding="12,8,8,10">
+                                                <StackPanel>
+                                                    <Grid>
+                                                        <Grid.ColumnDefinitions>
+                                                            <ColumnDefinition Width="Auto" />
+                                                            <ColumnDefinition Width="*" />
+                                                            <ColumnDefinition Width="Auto" />
+                                                            <ColumnDefinition Width="Auto" />
+                                                        </Grid.ColumnDefinitions>
+                                                        <Ellipse
+                                                            Width="8"
+                                                            Height="8"
+                                                            Margin="2,0,10,0"
+                                                            VerticalAlignment="Center"
+                                                            Fill="{Binding StatusBrush}" />
+                                                        <TextBlock
+                                                            Grid.Column="1"
+                                                            VerticalAlignment="Center"
+                                                            FontWeight="SemiBold"
+                                                            Foreground="{DynamicResource TextFillColorPrimaryBrush}"
+                                                            Text="{Binding Name}"
+                                                            TextTrimming="CharacterEllipsis" />
+                                                        <ui:ToggleSwitch
+                                                            Grid.Column="2"
+                                                            Margin="8,0,0,0"
+                                                            VerticalAlignment="Center"
+                                                            IsChecked="{Binding IsEnabled, Mode=TwoWay}"
+                                                            ToolTip="Publish this site" />
+                                                        <ui:Button
+                                                            Grid.Column="3"
+                                                            MinHeight="0"
+                                                            Margin="4,0,0,0"
+                                                            Padding="6"
+                                                            VerticalAlignment="Center"
+                                                            Appearance="Transparent"
+                                                            Click="OnRemoveSiteClick"
+                                                            Tag="{Binding}"
+                                                            ToolTip="Delete site">
+                                                            <ui:Button.Icon>
+                                                                <ui:SymbolIcon Symbol="Delete24" />
+                                                            </ui:Button.Icon>
+                                                        </ui:Button>
+                                                    </Grid>
+                                                    <Grid Margin="2,2,0,0">
+                                                        <Grid.ColumnDefinitions>
+                                                            <ColumnDefinition Width="*" />
+                                                            <ColumnDefinition Width="Auto" />
+                                                        </Grid.ColumnDefinitions>
+                                                        <TextBlock
+                                                            VerticalAlignment="Center"
+                                                            FontSize="12"
+                                                            Foreground="{DynamicResource TextFillColorPrimaryBrush}"
+                                                            Text="{Binding DisplayAddress}"
+                                                            TextTrimming="CharacterEllipsis"
+                                                            ToolTip="{Binding FullAddress}" />
+                                                        <ui:Button
+                                                            Grid.Column="1"
+                                                            MinHeight="0"
+                                                            Margin="4,0,0,0"
+                                                            Padding="6"
+                                                            VerticalAlignment="Center"
+                                                            Appearance="Transparent"
+                                                            Command="{Binding DataContext.CopySiteAddressCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                                            CommandParameter="{Binding}"
+                                                            ToolTip="Copy address"
+                                                            Visibility="{Binding HasAddress, Converter={StaticResource BoolToVisibility}}">
+                                                            <ui:Button.Style>
+                                                                <Style BasedOn="{StaticResource {x:Type ui:Button}}" TargetType="ui:Button">
+                                                                    <Setter Property="Icon">
+                                                                        <Setter.Value>
+                                                                            <ui:SymbolIcon Symbol="Copy24" />
+                                                                        </Setter.Value>
+                                                                    </Setter>
+                                                                    <Style.Triggers>
+                                                                        <DataTrigger Binding="{Binding Copied}" Value="True">
+                                                                            <Setter Property="Icon">
+                                                                                <Setter.Value>
+                                                                                    <ui:SymbolIcon Symbol="Checkmark24" />
+                                                                                </Setter.Value>
+                                                                            </Setter>
+                                                                        </DataTrigger>
+                                                                    </Style.Triggers>
+                                                                </Style>
+                                                            </ui:Button.Style>
+                                                        </ui:Button>
+                                                    </Grid>
+                                                    <TextBlock
+                                                        Margin="2,2,0,0"
+                                                        Style="{StaticResource SecondaryText}"
+                                                        Text="{Binding Detail}"
+                                                        TextWrapping="Wrap" />
+                                                </StackPanel>
+                                            </ui:Card>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </ScrollViewer>
+                        </DockPanel>
+
+                        <StackPanel Visibility="{Binding IsAddingSite, Converter={StaticResource BoolToVisibility}}">
+                            <TextBlock Style="{StaticResource SectionLabel}" Text="NEW SITE" />
+                            <ui:Card Padding="14,12">
+                                <StackPanel>
+                                    <ui:TextBox
+                                        MaxLength="40"
+                                        PlaceholderText="Name"
+                                        Text="{Binding NewSiteName, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                                    <Grid Margin="0,10,0,0">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="10" />
+                                            <ColumnDefinition Width="*" />
+                                        </Grid.ColumnDefinitions>
+                                        <StackPanel>
+                                            <TextBlock
+                                                Margin="2,0,0,4"
+                                                Style="{StaticResource SecondaryText}"
+                                                Text="Onion port" />
+                                            <ui:NumberBox
+                                                ClearButtonEnabled="False"
+                                                MaxDecimalPlaces="0"
+                                                Maximum="65535"
+                                                Minimum="1"
+                                                SmallChange="1"
+                                                SpinButtonPlacementMode="Hidden"
+                                                Value="{Binding NewSiteOnionPort, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                                        </StackPanel>
+                                        <StackPanel Grid.Column="2">
+                                            <TextBlock
+                                                Margin="2,0,0,4"
+                                                Style="{StaticResource SecondaryText}"
+                                                Text="Local port (127.0.0.1)" />
+                                            <ui:NumberBox
+                                                ClearButtonEnabled="False"
+                                                MaxDecimalPlaces="0"
+                                                Maximum="65535"
+                                                Minimum="1"
+                                                SmallChange="1"
+                                                SpinButtonPlacementMode="Hidden"
+                                                Value="{Binding NewSiteLocalPort, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                                        </StackPanel>
+                                    </Grid>
+                                    <Grid Margin="0,10,0,0">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <StackPanel Margin="2,0,8,0" VerticalAlignment="Center">
+                                            <TextBlock Style="{StaticResource SecondaryText}" Text="Private key" />
+                                            <TextBlock
+                                                FontSize="12"
+                                                Foreground="{DynamicResource TextFillColorPrimaryBrush}"
+                                                Text="{Binding NewSiteKeyLabel}"
+                                                TextTrimming="CharacterEllipsis" />
+                                        </StackPanel>
+                                        <ui:Button
+                                            Grid.Column="1"
+                                            VerticalAlignment="Center"
+                                            Click="OnChooseSiteKeyClick"
+                                            Content="Use existing…"
+                                            ToolTip="Keep an address you already own by picking its hs_ed25519_secret_key file" />
+                                        <ui:Button
+                                            Grid.Column="2"
+                                            MinHeight="0"
+                                            Margin="4,0,0,0"
+                                            Padding="6"
+                                            VerticalAlignment="Center"
+                                            Appearance="Transparent"
+                                            Command="{Binding ClearSiteKeyCommand}"
+                                            ToolTip="Generate a new key instead"
+                                            Visibility="{Binding HasSiteKey, Converter={StaticResource BoolToVisibility}}">
+                                            <ui:Button.Icon>
+                                                <ui:SymbolIcon Symbol="Dismiss24" />
+                                            </ui:Button.Icon>
+                                        </ui:Button>
+                                    </Grid>
+                                    <ui:Button
+                                        Margin="0,12,0,0"
+                                        HorizontalAlignment="Stretch"
+                                        Appearance="Primary"
+                                        Command="{Binding AddSiteCommand}"
+                                        Content="Add site">
+                                        <ui:Button.Icon>
+                                            <ui:SymbolIcon Symbol="Add24" />
+                                        </ui:Button.Icon>
+                                    </ui:Button>
+                                </StackPanel>
+                            </ui:Card>
+                            <ui:Button
+                                Margin="0,8,0,0"
+                                HorizontalAlignment="Stretch"
+                                Command="{Binding CancelAddSiteCommand}"
+                                Content="Cancel" />
+                        </StackPanel>
+                    </Grid>
                 </DockPanel>
             </Border>
         </Grid>

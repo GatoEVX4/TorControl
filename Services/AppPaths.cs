@@ -13,6 +13,7 @@ public static class AppPaths
     public static string DataDir => Path.Combine(Root, "data");
     public static string FlagsDir => Path.Combine(Root, "flags");
     public static string SettingsFile => Path.Combine(Root, "settings.json");
+    public static string OnionSitesFile => Path.Combine(Root, "onion-sites.json");
 
     public static bool Deleted { get; private set; }
 

@@ -45,6 +45,8 @@ public sealed partial class MainViewModel : ObservableObject
         _tor.CircuitLoadingChanged += loading => _dispatcher.BeginInvoke(() => IsCircuitLoading = loading);
         _tor.OnionCircuitChanged += (host, hops) => _dispatcher.BeginInvoke(() => OnOnionCircuit(host, hops));
         _tor.OnionLoadingChanged += loading => _dispatcher.BeginInvoke(() => IsOnionLoading = loading);
+        _tor.OnionSitesChanged += () => _dispatcher.BeginInvoke(SyncOnionSites);
+        SyncOnionSites();
         _initialized = true;
     }
 
@@ -202,6 +204,176 @@ public sealed partial class MainViewModel : ObservableObject
         _settings.OnionNoticeShown = true;
         _settings.Save();
         OnionNoticeRequested?.Invoke();
+    }
+
+    public ObservableCollection<OnionSiteItem> OnionSites { get; } = new();
+
+    public bool HasOnionSites => OnionSites.Count > 0;
+    public bool NoOnionSites => OnionSites.Count == 0;
+
+    [ObservableProperty]
+    private bool _isSitesOpen;
+
+    [ObservableProperty]
+    private string _newSiteName = string.Empty;
+
+    [ObservableProperty]
+    private double? _newSiteOnionPort = 80;
+
+    [ObservableProperty]
+    private double? _newSiteLocalPort = 8080;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasSiteError))]
+    private string? _siteError;
+
+    public bool HasSiteError => !string.IsNullOrEmpty(SiteError);
+
+    private string? _newSiteKey;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasSiteKey), nameof(NewSiteKeyLabel))]
+    private string? _newSiteKeyFile;
+
+    public bool HasSiteKey => NewSiteKeyFile != null;
+    public string NewSiteKeyLabel => NewSiteKeyFile ?? "A new one is generated";
+
+    public void LoadSiteKey(string path)
+    {
+        try
+        {
+            SiteError = null;
+            _newSiteKey = OnionSiteStore.ParseKeyFile(path);
+            NewSiteKeyFile = System.IO.Path.GetFileName(path);
+        }
+        catch (Exception ex)
+        {
+            SiteError = ex is InvalidOperationException ? ex.Message : "Could not read the key file: " + ex.Message;
+        }
+    }
+
+    [RelayCommand]
+    private void ClearSiteKey()
+    {
+        _newSiteKey = null;
+        NewSiteKeyFile = null;
+    }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsSiteListMode))]
+    private bool _isAddingSite;
+
+    public bool IsSiteListMode => !IsAddingSite;
+
+    [RelayCommand]
+    private void OpenSites()
+    {
+        SiteError = null;
+        IsAddingSite = OnionSites.Count == 0;
+        IsSitesOpen = true;
+    }
+
+    [RelayCommand]
+    private void ShowAddSite()
+    {
+        SiteError = null;
+        IsAddingSite = true;
+    }
+
+    [RelayCommand]
+    private void CancelAddSite()
+    {
+        SiteError = null;
+        IsAddingSite = false;
+    }
+
+    [RelayCommand]
+    private void CloseSites() => IsSitesOpen = false;
+
+    [RelayCommand]
+    private async Task AddSiteAsync()
+    {
+        try
+        {
+            SiteError = null;
+            if (NewSiteOnionPort is null || NewSiteLocalPort is null)
+                throw new InvalidOperationException("Enter both ports.");
+            var name = NewSiteName;
+            var onionPort = (int)NewSiteOnionPort.Value;
+            var localPort = (int)NewSiteLocalPort.Value;
+            var key = _newSiteKey;
+            await Task.Run(() => _tor.AddOnionSiteAsync(name, onionPort, localPort, key));
+            NewSiteName = string.Empty;
+            ClearSiteKey();
+            IsAddingSite = false;
+        }
+        catch (Exception ex)
+        {
+            SiteError = ex.Message;
+        }
+    }
+
+    [RelayCommand]
+    private async Task CopySiteAddressAsync(OnionSiteItem? item)
+    {
+        if (item?.FullAddress == null) return;
+        try
+        {
+            Clipboard.SetText(item.FullAddress);
+        }
+        catch
+        {
+            return;
+        }
+        item.Copied = true;
+        await Task.Delay(1500);
+        item.Copied = false;
+    }
+
+    public async Task RemoveSiteAsync(OnionSiteItem item)
+    {
+        try
+        {
+            SiteError = null;
+            await Task.Run(() => _tor.RemoveOnionSiteAsync(item.Id));
+        }
+        catch (Exception ex)
+        {
+            SiteError = ex.Message;
+        }
+    }
+
+    private async void OnSiteEnabledChanged(OnionSiteItem item, bool enabled)
+    {
+        try
+        {
+            SiteError = null;
+            await Task.Run(() => _tor.SetOnionSiteEnabledAsync(item.Id, enabled));
+        }
+        catch (Exception ex)
+        {
+            SiteError = ex.Message;
+            SyncOnionSites();
+        }
+    }
+
+    private void SyncOnionSites()
+    {
+        var sites = _tor.GetOnionSites();
+        for (var i = OnionSites.Count - 1; i >= 0; i--)
+        {
+            if (sites.All(s => s.Id != OnionSites[i].Id)) OnionSites.RemoveAt(i);
+        }
+        foreach (var site in sites)
+        {
+            var item = OnionSites.FirstOrDefault(s => s.Id == site.Id);
+            if (item != null)
+                item.Update(site);
+            else
+                OnionSites.Add(new OnionSiteItem(site, OnSiteEnabledChanged));
+        }
+        OnPropertyChanged(nameof(HasOnionSites));
+        OnPropertyChanged(nameof(NoOnionSites));
     }
 
     [RelayCommand]

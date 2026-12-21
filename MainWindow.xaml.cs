@@ -22,6 +22,7 @@ public partial class MainWindow : Window
     private System.Drawing.Point _anchor;
     private bool _activated;
     private int _transitionId;
+    private readonly Dictionary<Border, int> _pageTransitions = new();
     private int _actionsTransitionId;
     private bool _actionsHooked;
     private bool _userMoved;
@@ -128,7 +129,7 @@ public partial class MainWindow : Window
                 Owner = this,
                 Topmost = true,
                 Title = "Delete all app data?",
-                Content = "This stops Tor and permanently deletes the downloaded Tor bundle, its data, your settings, cached flags and logs. The app closes afterwards.",
+                Content = "This stops Tor and permanently deletes the downloaded Tor bundle, its data, your settings, cached flags and logs. Your onion sites and their private keys are deleted too, so their .onion addresses are lost for good. The app closes afterwards.",
                 PrimaryButtonText = "Delete",
                 PrimaryButtonAppearance = Wpf.Ui.Controls.ControlAppearance.Danger,
                 CloseButtonText = "Cancel"
@@ -179,6 +180,8 @@ public partial class MainWindow : Window
         if (e.Key != Key.Escape) return;
         if (_viewModel.IsSettingsOpen)
             _viewModel.IsSettingsOpen = false;
+        else if (_viewModel.IsSitesOpen)
+            _viewModel.IsSitesOpen = false;
         else if (_viewModel.IsActionsOpen)
             _viewModel.IsActionsOpen = false;
         else
@@ -191,7 +194,12 @@ public partial class MainWindow : Window
         if (e.PropertyName == nameof(MainViewModel.IsSettingsOpen))
         {
             if (_viewModel.IsSettingsOpen) _viewModel.IsActionsOpen = false;
-            AnimateSettings(_viewModel.IsSettingsOpen);
+            AnimatePage(SettingsPage, SettingsTranslate, _viewModel.IsSettingsOpen);
+        }
+        else if (e.PropertyName == nameof(MainViewModel.IsSitesOpen))
+        {
+            if (_viewModel.IsSitesOpen) _viewModel.IsActionsOpen = false;
+            AnimatePage(SitesPage, SitesTranslate, _viewModel.IsSitesOpen);
         }
         else if (e.PropertyName == nameof(MainViewModel.IsActionsOpen))
             AnimateActions(_viewModel.IsActionsOpen);
@@ -290,45 +298,96 @@ public partial class MainWindow : Window
         Top = Math.Clamp(Top, top, Math.Max(top, bottom - ActualHeight));
     }
 
-    private void AnimateSettings(bool open)
+    private void AnimatePage(Border page, TranslateTransform translate, bool open)
     {
-        var id = ++_transitionId;
+        var id = _pageTransitions[page] = _pageTransitions.GetValueOrDefault(page) + 1;
+        var mainId = ++_transitionId;
         var distance = Math.Max(ActualHeight, 200);
+        var covered = _viewModel.IsSettingsOpen || _viewModel.IsSitesOpen;
 
-        var pageBlur = SettingsPage.Effect as BlurEffect ?? new BlurEffect { RenderingBias = RenderingBias.Performance };
+        var pageBlur = page.Effect as BlurEffect ?? new BlurEffect { RenderingBias = RenderingBias.Performance };
         var mainBlur = MainPage.Effect as BlurEffect ?? new BlurEffect { RenderingBias = RenderingBias.Performance };
-        SettingsPage.Effect = pageBlur;
+        page.Effect = pageBlur;
         MainPage.Effect = mainBlur;
 
         if (open)
         {
-            SettingsPage.Visibility = Visibility.Visible;
-            if (SettingsPage.Opacity == 0)
+            page.Visibility = Visibility.Visible;
+            if (page.Opacity == 0)
             {
-                SettingsTranslate.Y = distance;
+                translate.Y = distance;
                 pageBlur.Radius = 24;
             }
         }
 
-        Animate(SettingsTranslate, TranslateTransform.YProperty, open ? 0 : distance);
-        Animate(SettingsPage, OpacityProperty, open ? 1 : 0);
+        Animate(translate, TranslateTransform.YProperty, open ? 0 : distance);
         Animate(pageBlur, BlurEffect.RadiusProperty, open ? 0 : 24);
-        Animate(mainBlur, BlurEffect.RadiusProperty, open ? 16 : 0);
-        Animate(MainPage, OpacityProperty, open ? 0.35 : 1, () =>
+        Animate(page, OpacityProperty, open ? 1 : 0, () =>
         {
-            if (id != _transitionId) return;
-            SettingsPage.Effect = null;
-            if (open)
-            {
-                MainPage.IsHitTestVisible = false;
-                return;
-            }
+            if (id != _pageTransitions[page]) return;
+            page.Effect = null;
+            if (!open) page.Visibility = Visibility.Collapsed;
+        });
+        Animate(mainBlur, BlurEffect.RadiusProperty, covered ? 16 : 0);
+        Animate(MainPage, OpacityProperty, covered ? 0.35 : 1, () =>
+        {
+            if (mainId != _transitionId || covered) return;
             MainPage.Effect = null;
             MainPage.IsHitTestVisible = true;
-            SettingsPage.Visibility = Visibility.Collapsed;
         });
 
-        if (open) MainPage.IsHitTestVisible = false;
+        if (covered) MainPage.IsHitTestVisible = false;
+    }
+
+    private void OnChooseSiteKeyClick(object sender, RoutedEventArgs e)
+    {
+        _dialogOpen = true;
+        try
+        {
+            var dialog = new Microsoft.Win32.OpenFileDialog
+            {
+                Title = "Choose an onion service private key",
+                Filter = "Onion service keys|hs_ed25519_secret_key;*.key;*.txt|All files|*.*",
+                CheckFileExists = true
+            };
+            if (dialog.ShowDialog(this) == true) _viewModel.LoadSiteKey(dialog.FileName);
+        }
+        finally
+        {
+            _dialogOpen = false;
+            if (IsVisible) Activate();
+        }
+    }
+
+    private async void OnRemoveSiteClick(object sender, RoutedEventArgs e)
+    {
+        if ((sender as FrameworkElement)?.Tag is not OnionSiteItem item) return;
+
+        _dialogOpen = true;
+        Wpf.Ui.Controls.MessageBoxResult result;
+        try
+        {
+            var dialog = new Wpf.Ui.Controls.MessageBox
+            {
+                Owner = this,
+                Topmost = true,
+                Title = $"Delete \"{item.Name}\"?",
+                Content = item.HasAddress
+                    ? "This takes the site offline and permanently deletes its private key. Its .onion address can never be recovered."
+                    : "This removes the site from the list.",
+                PrimaryButtonText = "Delete",
+                PrimaryButtonAppearance = Wpf.Ui.Controls.ControlAppearance.Danger,
+                CloseButtonText = "Cancel"
+            };
+            result = await dialog.ShowDialogAsync();
+        }
+        finally
+        {
+            _dialogOpen = false;
+            if (IsVisible) Activate();
+        }
+
+        if (result == Wpf.Ui.Controls.MessageBoxResult.Primary) await _viewModel.RemoveSiteAsync(item);
     }
 
     private static void Animate(IAnimatable target, DependencyProperty property, double to, Action? completed = null, Duration? duration = null)
@@ -341,6 +400,7 @@ public partial class MainWindow : Window
     private void Reposition()
     {
         var workArea = TrayIcon.GetWorkingArea(_anchor);
+        var bounds = TrayIcon.GetScreenBounds(_anchor);
         var dpi = VisualTreeHelper.GetDpi(this);
         var scaleX = dpi.DpiScaleX;
         var scaleY = dpi.DpiScaleY;
@@ -349,13 +409,18 @@ public partial class MainWindow : Window
         var top = workArea.Top / scaleY;
         var right = workArea.Right / scaleX;
         var bottom = workArea.Bottom / scaleY;
-        var anchorX = _anchor.X / scaleX;
-        var anchorY = _anchor.Y / scaleY;
 
         var width = ActualWidth > 0 ? ActualWidth : Width;
-        var height = ActualHeight > 0 ? ActualHeight : 500;
+        var height = ActualHeight > 0 ? ActualHeight : Height;
 
-        Left = Math.Clamp(anchorX - width / 2, left + EdgeMargin, Math.Max(left + EdgeMargin, right - width - EdgeMargin));
-        Top = Math.Clamp(anchorY - height, top + EdgeMargin, Math.Max(top + EdgeMargin, bottom - height - EdgeMargin));
+        var taskbarOnLeft = workArea.Left > bounds.Left;
+        var taskbarOnTop = workArea.Top > bounds.Top;
+
+        Left = taskbarOnLeft
+            ? left + EdgeMargin
+            : Math.Max(left + EdgeMargin, right - width - EdgeMargin);
+        Top = taskbarOnTop
+            ? top + EdgeMargin
+            : Math.Max(top + EdgeMargin, bottom - height - EdgeMargin);
     }
 }

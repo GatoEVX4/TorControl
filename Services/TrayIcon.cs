@@ -54,6 +54,8 @@ public sealed class TrayIcon : IDisposable
 
     public static SD.Rectangle GetWorkingArea(SD.Point point) => WF.Screen.FromPoint(point).WorkingArea;
 
+    public static SD.Rectangle GetScreenBounds(SD.Point point) => WF.Screen.FromPoint(point).Bounds;
+
     public static SD.Point CursorPosition => WF.Cursor.Position;
 
     public void Update(TorStatus status, string message)

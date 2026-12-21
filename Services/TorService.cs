@@ -165,11 +165,16 @@ public sealed partial class TorService
             var version = await _control.SendAsync("GETINFO version").ConfigureAwait(false);
             TorVersion = version.GetInfo("version")?.Split(' ')[0];
 
-            await _control.SendAsync("SETEVENTS CIRC STREAM").ConfigureAwait(false);
+            await _control.SendAsync("SETEVENTS CIRC STREAM HS_DESC").ConfigureAwait(false);
             await WaitForBootstrapAsync(ct).ConfigureAwait(false);
 
             ct.ThrowIfCancellationRequested();
             SetStatus(TorStatus.Running, "Connected");
+            _ = Task.Run(async () =>
+            {
+                try { await PublishOnionSitesAsync().ConfigureAwait(false); }
+                catch (Exception ex) { AppLog.Write("Publishing onion sites failed: " + ex.Message); }
+            });
             await ApplyHopsAsync().ConfigureAwait(false);
         }
         catch when (_stopping)
@@ -404,6 +409,7 @@ public sealed partial class TorService
         _onionHost = null;
         _pendingOnionStreams.Clear();
         UpdateOnionLoading();
+        ResetOnionSites();
         CircuitChanged?.Invoke(Array.Empty<CircuitHop>());
         OnionCircuitChanged?.Invoke(null, Array.Empty<CircuitHop>());
     }
@@ -475,6 +481,9 @@ public sealed partial class TorService
             case "STREAM" when parts.Length >= 4:
                 TrackOnionStream(parts);
                 _ = Task.Run(() => OnStreamEventAsync(parts));
+                break;
+            case "HS_DESC":
+                OnHsDescEvent(parts);
                 break;
         }
     }
