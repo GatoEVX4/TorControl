@@ -44,6 +44,9 @@ public sealed partial class OnionSiteItem : ObservableObject
 
     public bool HasAddress => FullAddress != null;
 
+    [ObservableProperty]
+    private bool _hasKey;
+
     public string DisplayAddress
     {
         get
@@ -61,6 +64,7 @@ public sealed partial class OnionSiteItem : ObservableObject
         {
             Name = info.Name;
             IsEnabled = info.Enabled;
+            HasKey = info.HasKey;
             FullAddress = info.Address != null ? info.Address + ".onion" : null;
 
             var status = info.State switch

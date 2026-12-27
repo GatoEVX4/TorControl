@@ -4,6 +4,7 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
     xmlns:sys="clr-namespace:System;assembly=mscorlib"
+    xmlns:controls="clr-namespace:TorControl.Controls"
     xmlns:vm="clr-namespace:TorControl.ViewModels"
     Title="Tor Control"
     Width="360"
@@ -174,8 +175,8 @@
         BorderThickness="1"
         CornerRadius="{StaticResource WindowCornerRadius}">
         <Grid ClipToBounds="True">
-            <StackPanel x:Name="MainPage" Margin="16">
-                <Grid>
+            <DockPanel x:Name="MainPage" Margin="16">
+                <Grid DockPanel.Dock="Top">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="Auto" />
                         <ColumnDefinition Width="*" />
@@ -253,6 +254,7 @@
                     Padding="12,8"
                     Background="#33F06464"
                     CornerRadius="6"
+                    DockPanel.Dock="Top"
                     Visibility="{Binding HasError, Converter={StaticResource BoolToVisibility}}">
                     <TextBlock
                         FontSize="12"
@@ -261,9 +263,104 @@
                         TextWrapping="Wrap" />
                 </Border>
 
-                <ui:Card Margin="0,16,0,0" Padding="14,12">
-                    <StackPanel>
-                        <Grid Margin="0,0,0,8">
+                <Border
+                    Margin="0,12,0,0"
+                    Padding="12,8"
+                    CornerRadius="6"
+                    DockPanel.Dock="Top"
+                    Visibility="{Binding HasTestMessage, Converter={StaticResource BoolToVisibility}}">
+                    <Border.Style>
+                        <Style TargetType="Border">
+                            <Setter Property="Background" Value="#297DDC8C" />
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding TestOk}" Value="False">
+                                    <Setter Property="Background" Value="#33F06464" />
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </Border.Style>
+                    <TextBlock
+                        FontSize="12"
+                        Foreground="{DynamicResource TextFillColorPrimaryBrush}"
+                        Text="{Binding TestMessage}"
+                        TextWrapping="Wrap" />
+                </Border>
+
+                <Border
+                    Margin="0,12,0,0"
+                    Padding="14,10,14,12"
+                    Background="{DynamicResource CardBackgroundFillColorDefaultBrush}"
+                    BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}"
+                    BorderThickness="1"
+                    CornerRadius="4"
+                    DockPanel.Dock="Bottom">
+                    <Grid>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                        </Grid.RowDefinitions>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel Orientation="Horizontal" ToolTip="Download">
+                            <ui:SymbolIcon
+                                Margin="0,0,4,0"
+                                FontSize="14"
+                                Foreground="{DynamicResource TextFillColorPrimaryBrush}"
+                                Symbol="ArrowDown24" />
+                            <TextBlock
+                                MinWidth="74"
+                                FontSize="12"
+                                FontWeight="SemiBold"
+                                Foreground="{DynamicResource TextFillColorPrimaryBrush}"
+                                Text="{Binding DownloadRate}" />
+                        </StackPanel>
+                        <StackPanel
+                            Grid.Column="1"
+                            Orientation="Horizontal"
+                            ToolTip="Upload">
+                            <ui:SymbolIcon
+                                Margin="0,0,4,0"
+                                FontSize="14"
+                                Foreground="#FF7DDC8C"
+                                Symbol="ArrowUp24" />
+                            <TextBlock
+                                FontSize="12"
+                                FontWeight="SemiBold"
+                                Foreground="{DynamicResource TextFillColorPrimaryBrush}"
+                                Text="{Binding UploadRate}" />
+                        </StackPanel>
+                        <TextBlock
+                            Grid.Column="2"
+                            HorizontalAlignment="Right"
+                            Style="{StaticResource SecondaryText}"
+                            Text="{Binding SessionTraffic}"
+                            ToolTip="Total traffic this session" />
+                        <controls:TrafficGraph
+                            Grid.Row="1"
+                            Grid.ColumnSpan="3"
+                            Height="38"
+                            Margin="0,8,0,0"
+                            Samples="{Binding TrafficSamples}" />
+                    </Grid>
+                </Border>
+
+                <Border
+                    Margin="0,16,0,0"
+                    Padding="14,12"
+                    Background="{DynamicResource CardBackgroundFillColorDefaultBrush}"
+                    BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}"
+                    BorderThickness="1"
+                    CornerRadius="4">
+                    <Grid>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="*" MinHeight="96" />
+                            <RowDefinition Height="Auto" />
+                        </Grid.RowDefinitions>
+                        <Grid Margin="0,0,0,10">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="*" />
                                 <ColumnDefinition Width="Auto" />
@@ -281,10 +378,39 @@
                                     Style="{StaticResource TabButton}"
                                     Tag="{Binding IsClearnetTab}" />
                             </StackPanel>
+                            <ItemsControl
+                                Grid.Column="1"
+                                VerticalAlignment="Center"
+                                ItemsSource="{Binding HopOptions}"
+                                ToolTip="Number of relays"
+                                Visibility="{Binding IsClearnetTab, Converter={StaticResource BoolToVisibility}}">
+                                <ItemsControl.ItemsPanel>
+                                    <ItemsPanelTemplate>
+                                        <StackPanel Orientation="Horizontal" />
+                                    </ItemsPanelTemplate>
+                                </ItemsControl.ItemsPanel>
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate DataType="{x:Type vm:HopOption}">
+                                        <Button
+                                            Command="{Binding DataContext.SelectHopsCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                            CommandParameter="{Binding Value}"
+                                            Content="{Binding Value}"
+                                            Style="{StaticResource HopPill}" />
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
                         </Grid>
 
-                        <StackPanel Visibility="{Binding IsClearnetTab, Converter={StaticResource BoolToVisibility}}">
-                            <Grid Margin="0,0,0,6">
+                        <Border
+                            Grid.Row="1"
+                            Margin="0,0,0,8"
+                            Background="#08FFFFFF"
+                            CornerRadius="6">
+                            <controls:CircuitMap Margin="1" Nodes="{Binding MapNodes}" />
+                        </Border>
+
+                        <StackPanel Grid.Row="2" Visibility="{Binding IsClearnetTab, Converter={StaticResource BoolToVisibility}}">
+                            <Grid Margin="0,0,0,4">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="*" />
                                     <ColumnDefinition Width="Auto" />
@@ -293,26 +419,17 @@
                                     Margin="2,0,0,0"
                                     VerticalAlignment="Center"
                                     Style="{StaticResource SecondaryText}"
-                                    Text="Relays" />
-                                <ItemsControl
+                                    Text="Exit country" />
+                                <ComboBox
                                     Grid.Column="1"
-                                    VerticalAlignment="Center"
-                                    ItemsSource="{Binding HopOptions}">
-                                    <ItemsControl.ItemsPanel>
-                                        <ItemsPanelTemplate>
-                                            <StackPanel Orientation="Horizontal" />
-                                        </ItemsPanelTemplate>
-                                    </ItemsControl.ItemsPanel>
-                                    <ItemsControl.ItemTemplate>
-                                        <DataTemplate DataType="{x:Type vm:HopOption}">
-                                            <Button
-                                                Command="{Binding DataContext.SelectHopsCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
-                                                CommandParameter="{Binding Value}"
-                                                Content="{Binding Value}"
-                                                Style="{StaticResource HopPill}" />
-                                        </DataTemplate>
-                                    </ItemsControl.ItemTemplate>
-                                </ItemsControl>
+                                    Width="190"
+                                    MinHeight="0"
+                                    Padding="10,4"
+                                    DisplayMemberPath="Label"
+                                    FontSize="12"
+                                    ItemsSource="{Binding ExitCountryOptions}"
+                                    MaxDropDownHeight="280"
+                                    SelectedItem="{Binding SelectedExitCountry, Mode=TwoWay}" />
                             </Grid>
 
                             <TextBlock
@@ -321,7 +438,16 @@
                                 Text="No active circuit"
                                 Visibility="{Binding ShowEmptyHint, Converter={StaticResource BoolToVisibility}}" />
 
-                            <ItemsControl ItemTemplate="{StaticResource NodeTemplate}" ItemsSource="{Binding Nodes}" />
+                            <ScrollViewer
+                                MaxHeight="184"
+                                Margin="0,0,-12,0"
+                                Focusable="False"
+                                VerticalScrollBarVisibility="Auto">
+                                <ItemsControl
+                                    Margin="0,0,12,0"
+                                    ItemTemplate="{StaticResource NodeTemplate}"
+                                    ItemsSource="{Binding Nodes}" />
+                            </ScrollViewer>
 
                             <TextBlock
                                 Margin="2,6,0,0"
@@ -332,18 +458,27 @@
                                 Visibility="{Binding HasCircuitNote, Converter={StaticResource BoolToVisibility}}" />
                         </StackPanel>
 
-                        <StackPanel Visibility="{Binding IsOnionTab, Converter={StaticResource BoolToVisibility}}">
+                        <StackPanel Grid.Row="2" Visibility="{Binding IsOnionTab, Converter={StaticResource BoolToVisibility}}">
                             <TextBlock
                                 Margin="2,4,0,6"
                                 Style="{StaticResource SecondaryText}"
                                 Text="Open an onion site to see its circuit"
                                 Visibility="{Binding NoOnionCircuit, Converter={StaticResource BoolToVisibility}}" />
 
-                            <ItemsControl ItemTemplate="{StaticResource NodeTemplate}" ItemsSource="{Binding OnionNodes}" />
+                            <ScrollViewer
+                                MaxHeight="184"
+                                Margin="0,0,-12,0"
+                                Focusable="False"
+                                VerticalScrollBarVisibility="Auto">
+                                <ItemsControl
+                                    Margin="0,0,12,0"
+                                    ItemTemplate="{StaticResource NodeTemplate}"
+                                    ItemsSource="{Binding OnionNodes}" />
+                            </ScrollViewer>
                         </StackPanel>
-                    </StackPanel>
-                </ui:Card>
-            </StackPanel>
+                    </Grid>
+                </Border>
+            </DockPanel>
 
             <Grid
                 x:Name="ProgressStrip"
@@ -407,6 +542,21 @@
                             HorizontalAlignment="Stretch"
                             HorizontalContentAlignment="Left"
                             Appearance="Transparent"
+                            Click="OnCheckTorClick"
+                            Content="Check Tor"
+                            IsEnabled="{Binding IsRunning}"
+                            ToolTip="Confirm that traffic leaves through Tor">
+                            <ui:Button.Icon>
+                                <ui:SymbolIcon Symbol="ShieldCheckmark24" />
+                            </ui:Button.Icon>
+                        </ui:Button>
+                        <ui:Button
+                            MinHeight="0"
+                            Margin="0,3,0,0"
+                            Padding="10,3"
+                            HorizontalAlignment="Stretch"
+                            HorizontalContentAlignment="Left"
+                            Appearance="Transparent"
                             Click="OnExitClick"
                             Content="Exit">
                             <ui:Button.Icon>
@@ -457,8 +607,9 @@
 
                     <ScrollViewer Focusable="False" VerticalScrollBarVisibility="Auto">
                         <StackPanel>
-                            <TextBlock Style="{StaticResource SectionLabel}" Text="PROXY" />
-                            <ui:Card Margin="0,0,0,16" Padding="14,12">
+                            <TextBlock Style="{StaticResource SectionLabel}" Text="CONNECTION" />
+                            <ui:Card Margin="0,0,0,16" Padding="14,12,14,6">
+                              <StackPanel>
                                 <Grid>
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="Auto" />
@@ -479,6 +630,46 @@
                                         SpinButtonPlacementMode="Hidden"
                                         Value="{Binding SocksPort, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
                                 </Grid>
+                                <Separator Margin="0,12,0,0" Opacity="0.3" />
+                                <Grid Margin="0,8">
+                                    <StackPanel Margin="0,0,130,0" VerticalAlignment="Center">
+                                        <TextBlock Style="{StaticResource SettingTitle}" Text="Bridges" />
+                                        <TextBlock
+                                            Style="{StaticResource SecondaryText}"
+                                            Text="For networks that block Tor"
+                                            TextWrapping="Wrap" />
+                                    </StackPanel>
+                                    <ComboBox
+                                        Width="122"
+                                        HorizontalAlignment="Right"
+                                        VerticalAlignment="Center"
+                                        DisplayMemberPath="Label"
+                                        ItemsSource="{Binding BridgeOptions}"
+                                        SelectedItem="{Binding SelectedBridge, Mode=TwoWay}" />
+                                </Grid>
+                                <StackPanel Margin="0,0,0,8" Visibility="{Binding IsCustomBridge, Converter={StaticResource BoolToVisibility}}">
+                                    <ui:TextBox
+                                        Height="84"
+                                        AcceptsReturn="True"
+                                        FontSize="12"
+                                        PlaceholderText="One bridge line per row"
+                                        Text="{Binding CustomBridges, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                        TextWrapping="NoWrap"
+                                        VerticalScrollBarVisibility="Auto" />
+                                    <TextBlock
+                                        Margin="2,6,0,0"
+                                        FontSize="12"
+                                        Foreground="#FFF4A5A5"
+                                        Text="{Binding BridgeError}"
+                                        TextWrapping="Wrap"
+                                        Visibility="{Binding HasBridgeError, Converter={StaticResource BoolToVisibility}}" />
+                                    <ui:Button
+                                        Margin="0,8,0,0"
+                                        HorizontalAlignment="Stretch"
+                                        Command="{Binding ApplyCustomBridgesCommand}"
+                                        Content="Use these bridges" />
+                                </StackPanel>
+                              </StackPanel>
                             </ui:Card>
 
                             <TextBlock Style="{StaticResource SectionLabel}" Text="GENERAL" />
@@ -673,7 +864,23 @@
                                                         <Grid.ColumnDefinitions>
                                                             <ColumnDefinition Width="*" />
                                                             <ColumnDefinition Width="Auto" />
+                                                            <ColumnDefinition Width="Auto" />
                                                         </Grid.ColumnDefinitions>
+                                                        <ui:Button
+                                                            Grid.Column="2"
+                                                            MinHeight="0"
+                                                            Margin="4,0,0,0"
+                                                            Padding="6"
+                                                            VerticalAlignment="Center"
+                                                            Appearance="Transparent"
+                                                            Click="OnExportSiteKeyClick"
+                                                            Tag="{Binding}"
+                                                            ToolTip="Export private key (backup)"
+                                                            Visibility="{Binding HasKey, Converter={StaticResource BoolToVisibility}}">
+                                                            <ui:Button.Icon>
+                                                                <ui:SymbolIcon Symbol="ArrowDownload24" />
+                                                            </ui:Button.Icon>
+                                                        </ui:Button>
                                                         <TextBlock
                                                             VerticalAlignment="Center"
                                                             FontSize="12"

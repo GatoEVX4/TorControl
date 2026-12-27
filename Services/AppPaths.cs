@@ -9,6 +9,12 @@ public static class AppPaths
             ? Path.GetFullPath(custom)
             : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "TorControl");
 
+    public static string InstanceSuffix { get; } =
+        Environment.GetEnvironmentVariable("TORCONTROL_HOME") is { Length: > 0 }
+            ? "." + Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(
+                System.Text.Encoding.UTF8.GetBytes(Root.ToUpperInvariant())))[..12]
+            : string.Empty;
+
     public static string TorDir => Path.Combine(Root, "tor");
     public static string DataDir => Path.Combine(Root, "data");
     public static string FlagsDir => Path.Combine(Root, "flags");

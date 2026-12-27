@@ -11,6 +11,9 @@ public sealed class AppSettings
     public bool KeepOpen { get; set; }
     public bool HideNodeAddresses { get; set; }
     public bool OnionNoticeShown { get; set; }
+    public string BridgeMode { get; set; } = BridgeConfig.None;
+    public string CustomBridges { get; set; } = string.Empty;
+    public string ExitCountry { get; set; } = string.Empty;
 
     private static readonly JsonSerializerOptions Options = new() { WriteIndented = true };
 
@@ -25,6 +28,9 @@ public sealed class AppSettings
                 {
                     settings.Hops = Math.Clamp(settings.Hops, TorService.MinHops, TorService.MaxHops);
                     if (settings.SocksPort is < 1 or > 65535) settings.SocksPort = 9050;
+                    settings.BridgeMode = BridgeConfig.Normalize(settings.BridgeMode);
+                    settings.CustomBridges ??= string.Empty;
+                    settings.ExitCountry = TorService.NormalizeCountry(settings.ExitCountry) ?? string.Empty;
                     return settings;
                 }
             }

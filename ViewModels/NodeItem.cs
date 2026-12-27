@@ -48,7 +48,7 @@ public sealed partial class NodeItem : ObservableObject
     private double AspectRatio =>
         Flag is { Width: > 0, Height: > 0 } image ? image.Width / image.Height : FlagBoxWidth / FlagBoxHeight;
 
-    private static string ResolveCountryName(string countryCode)
+    internal static string ResolveCountryName(string countryCode)
     {
         if (string.IsNullOrWhiteSpace(countryCode)) return "Unknown";
         try

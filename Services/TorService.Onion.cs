@@ -21,7 +21,8 @@ public sealed partial class TorService
         lock (_sitesLock)
         {
             return Sites
-                .Select(s => new OnionSiteInfo(s.Id, s.Name, s.OnionPort, s.LocalPort, s.Enabled, s.Address, s.State, s.Error))
+                .Select(s => new OnionSiteInfo(
+                    s.Id, s.Name, s.OnionPort, s.LocalPort, s.Enabled, s.Address, s.ProtectedKey != null, s.State, s.Error))
                 .ToList();
         }
     }
@@ -74,6 +75,16 @@ public sealed partial class TorService
             _sitesGate.Release();
             OnionSitesChanged?.Invoke();
         }
+    }
+
+    public byte[] ExportOnionSiteKey(string id)
+    {
+        var site = FindSite(id) ?? throw new InvalidOperationException("That site no longer exists.");
+        if (site.ProtectedKey == null)
+            throw new InvalidOperationException("This site has no key yet. Connect Tor once to create it.");
+        var key = OnionSiteStore.UnprotectKey(site.ProtectedKey)
+            ?? throw new InvalidOperationException("The private key can't be decrypted with this Windows account.");
+        return OnionSiteStore.ToTorKeyFile(key);
     }
 
     public async Task SetOnionSiteEnabledAsync(string id, bool enabled)

@@ -359,6 +359,48 @@ public partial class MainWindow : Window
         }
     }
 
+    private void OnCheckTorClick(object sender, RoutedEventArgs e)
+    {
+        _viewModel.IsActionsOpen = false;
+        _viewModel.TestConnectionCommand.Execute(null);
+    }
+
+    private async void OnExportSiteKeyClick(object sender, RoutedEventArgs e)
+    {
+        if ((sender as FrameworkElement)?.Tag is not OnionSiteItem item) return;
+
+        _dialogOpen = true;
+        try
+        {
+            var warning = new Wpf.Ui.Controls.MessageBox
+            {
+                Owner = this,
+                Topmost = true,
+                Title = $"Export the key of \"{item.Name}\"?",
+                Content = "The exported file is not encrypted. Anyone who gets it can run your site's .onion address. Keep it somewhere safe, such as an offline drive.",
+                PrimaryButtonText = "Export",
+                CloseButtonText = "Cancel"
+            };
+            if (await warning.ShowDialogAsync() != Wpf.Ui.Controls.MessageBoxResult.Primary) return;
+
+            var invalid = System.IO.Path.GetInvalidFileNameChars();
+            var name = new string(item.Name.Select(c => invalid.Contains(c) ? '_' : c).ToArray()).Trim();
+            var dialog = new Microsoft.Win32.SaveFileDialog
+            {
+                Title = "Export onion service private key",
+                Filter = "Onion service key|*.key",
+                FileName = (name.Length > 0 ? name : "onion-site") + ".key",
+                OverwritePrompt = true
+            };
+            if (dialog.ShowDialog(this) == true) _viewModel.ExportSiteKey(item, dialog.FileName);
+        }
+        finally
+        {
+            _dialogOpen = false;
+            if (IsVisible) Activate();
+        }
+    }
+
     private async void OnRemoveSiteClick(object sender, RoutedEventArgs e)
     {
         if ((sender as FrameworkElement)?.Tag is not OnionSiteItem item) return;

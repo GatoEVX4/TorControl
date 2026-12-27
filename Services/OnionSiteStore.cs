@@ -38,6 +38,7 @@ public sealed record OnionSiteInfo(
     int LocalPort,
     bool Enabled,
     string? Address,
+    bool HasKey,
     OnionSiteState State,
     string? Error);
 
@@ -104,6 +105,15 @@ public static class OnionSiteStore
             throw new InvalidOperationException(
                 "That file is not an onion service key. Pick an hs_ed25519_secret_key file or a text file with an ED25519-V3 key.");
         return KeyPrefix + Convert.ToBase64String(secret);
+    }
+
+    public static byte[] ToTorKeyFile(string key)
+    {
+        var secret = Convert.FromBase64String(key[KeyPrefix.Length..]);
+        var file = new byte[96];
+        Encoding.ASCII.GetBytes(TorKeyFileHeader).CopyTo(file, 0);
+        secret.CopyTo(file, 32);
+        return file;
     }
 
     public static string ProtectKey(string key) =>

@@ -27,6 +27,8 @@ public sealed record RelayInfo(string Fingerprint, string Nickname, string Addre
     }
 }
 
+public sealed record ExitCountry(string Code, int Relays);
+
 public sealed record CircuitHop(string Fingerprint, string Nickname, string Address, string CountryCode, string Role);
 
 public sealed partial class TorService
@@ -73,6 +75,7 @@ public sealed partial class TorService
     private bool _onionLoading;
 
     public event Action<bool>? OnionLoadingChanged;
+    public event Action<long, long>? BandwidthChanged;
 
     private void TrackOnionStream(string[] parts)
     {
@@ -114,7 +117,81 @@ public sealed partial class TorService
     [GeneratedRegex(@"\[(err|warn)\]\s*(.*)$")]
     private static partial Regex LogRegex();
 
-    private bool CustomMode => _hops != DefaultHops;
+    private bool CustomMode => _hops != DefaultHops && !_useBridges;
+
+    private string _bridgeMode = BridgeConfig.None;
+    private string _customBridges = string.Empty;
+    private volatile bool _useBridges;
+    private volatile string? _exitCountry;
+    private readonly ConcurrentDictionary<string, string> _addressCountry = new();
+    private readonly SemaphoreSlim _countryLock = new(1, 1);
+
+    public bool UsesBridges => _useBridges;
+
+    public event Action<IReadOnlyList<ExitCountry>>? ExitCountriesChanged;
+
+    public static string? NormalizeCountry(string? code)
+    {
+        code = code?.Trim().ToLowerInvariant();
+        return code is { Length: 2 } && code.All(c => c is >= 'a' and <= 'z') ? code : null;
+    }
+
+    public void Configure(string bridgeMode, string customBridges, string? exitCountry)
+    {
+        _bridgeMode = BridgeConfig.Normalize(bridgeMode);
+        _customBridges = customBridges ?? string.Empty;
+        _exitCountry = NormalizeCountry(exitCountry);
+    }
+
+    public async Task SetExitCountryAsync(string? code)
+    {
+        code = NormalizeCountry(code);
+        if (code == _exitCountry) return;
+        _exitCountry = code;
+
+        var control = _control;
+        if (Status != TorStatus.Running || control == null) return;
+
+        var reply = code != null
+            ? await control.SendAsync($"SETCONF ExitNodes={{{code}}} StrictNodes=1").ConfigureAwait(false)
+            : await control.SendAsync("RESETCONF ExitNodes StrictNodes").ConfigureAwait(false);
+        if (!reply.IsOk) throw new InvalidOperationException("Tor rejected the exit country: " + reply.Message);
+        await NewCircuitAsync().ConfigureAwait(false);
+    }
+
+    private async Task LoadExitCountriesAsync(TorControlClient control, List<RelayInfo> relays)
+    {
+        await _countryLock.WaitAsync().ConfigureAwait(false);
+        try
+        {
+            var exits = relays.Where(IsUsableExit).ToList();
+            var missing = exits.Select(r => r.Address).Where(a => !_addressCountry.ContainsKey(a)).Distinct().ToList();
+            foreach (var chunk in missing.Chunk(150))
+            {
+                var reply = await control.SendAsync(
+                    "GETINFO " + string.Join(' ', chunk.Select(a => "ip-to-country/" + a)), TimeSpan.FromSeconds(60)).ConfigureAwait(false);
+                foreach (var address in chunk)
+                    _addressCountry[address] = reply.GetInfo("ip-to-country/" + address) ?? "??";
+            }
+
+            var countries = exits
+                .Select(r => _addressCountry.TryGetValue(r.Address, out var country) ? country : "??")
+                .Where(country => NormalizeCountry(country) != null)
+                .GroupBy(country => country)
+                .Select(group => new ExitCountry(group.Key, group.Count()))
+                .OrderByDescending(country => country.Relays)
+                .ToList();
+            ExitCountriesChanged?.Invoke(countries);
+        }
+        finally
+        {
+            _countryLock.Release();
+        }
+    }
+
+    private static bool IsUsableExit(RelayInfo relay) =>
+        relay.Flags.Contains("Exit") && !relay.Flags.Contains("BadExit")
+        && relay.Flags.Contains("Running") && relay.Flags.Contains("Valid");
 
     private static bool IsExitPurpose(string purpose) => purpose is "GENERAL" or "CONFLUX_LINKED";
     private volatile bool _controllerAttaches;
@@ -154,8 +231,16 @@ public sealed partial class TorService
             var cookiePath = Path.Combine(AppPaths.DataDir, "control_auth_cookie");
             if (File.Exists(cookiePath)) File.Delete(cookiePath);
 
+            var extra = new StringBuilder(BridgeConfig.BuildTorrc(_bridgeMode, _customBridges, paths.TorExe));
+            _useBridges = extra.Length > 0;
+            if (_exitCountry is { } exitCountry)
+            {
+                extra.AppendLine($"ExitNodes {{{exitCountry}}}");
+                extra.AppendLine("StrictNodes 1");
+            }
+
             var torrcPath = Path.Combine(AppPaths.DataDir, "torrc");
-            await File.WriteAllTextAsync(torrcPath, BuildTorrc(socksPort, controlPort, paths), ct).ConfigureAwait(false);
+            await File.WriteAllTextAsync(torrcPath, BuildTorrc(socksPort, controlPort, paths) + extra, ct).ConfigureAwait(false);
 
             ct.ThrowIfCancellationRequested();
             StartProcess(paths, torrcPath);
@@ -165,7 +250,7 @@ public sealed partial class TorService
             var version = await _control.SendAsync("GETINFO version").ConfigureAwait(false);
             TorVersion = version.GetInfo("version")?.Split(' ')[0];
 
-            await _control.SendAsync("SETEVENTS CIRC STREAM HS_DESC").ConfigureAwait(false);
+            await _control.SendAsync("SETEVENTS CIRC STREAM HS_DESC BW").ConfigureAwait(false);
             await WaitForBootstrapAsync(ct).ConfigureAwait(false);
 
             ct.ThrowIfCancellationRequested();
@@ -174,6 +259,22 @@ public sealed partial class TorService
             {
                 try { await PublishOnionSitesAsync().ConfigureAwait(false); }
                 catch (Exception ex) { AppLog.Write("Publishing onion sites failed: " + ex.Message); }
+            });
+            _ = Task.Run(async () =>
+            {
+                try
+                {
+                    var running = _control;
+                    if (running == null) return;
+                    await LoadExitCountriesAsync(running, await GetConsensusAsync(running).ConfigureAwait(false)).ConfigureAwait(false);
+                }
+                catch (Exception ex) when (!_stopping)
+                {
+                    AppLog.Write("Loading exit countries failed: " + ex.Message);
+                }
+                catch
+                {
+                }
             });
             await ApplyHopsAsync().ConfigureAwait(false);
         }
@@ -485,6 +586,10 @@ public sealed partial class TorService
             case "HS_DESC":
                 OnHsDescEvent(parts);
                 break;
+            case "BW":
+                if (long.TryParse(parts[1], out var read) && long.TryParse(parts[2], out var written))
+                    BandwidthChanged?.Invoke(read, written);
+                break;
         }
     }
 
@@ -651,9 +756,16 @@ public sealed partial class TorService
             SetCircuitLoading(true);
             var relays = await GetConsensusAsync(control).ConfigureAwait(false);
 
+            Func<RelayInfo, bool>? exitFilter = null;
+            if (_exitCountry is { } exitCountry)
+            {
+                await LoadExitCountriesAsync(control, relays).ConfigureAwait(false);
+                exitFilter = r => _addressCountry.TryGetValue(r.Address, out var country) && country == exitCountry;
+            }
+
             for (var attempt = 0; attempt < 6; attempt++)
             {
-                var path = PickPath(relays, _hops);
+                var path = PickPath(relays, _hops, exitFilter);
                 if (path == null) break;
 
                 var reply = await control.SendAsync(
@@ -769,7 +881,7 @@ public sealed partial class TorService
         }
     }
 
-    private static List<RelayInfo>? PickPath(List<RelayInfo> relays, int hops)
+    private static List<RelayInfo>? PickPath(List<RelayInfo> relays, int hops, Func<RelayInfo, bool>? exitFilter)
     {
         static bool Usable(RelayInfo r) =>
             r.Flags.Contains("Running") && r.Flags.Contains("Valid") && r.Flags.Contains("Fast") && r.Flags.Contains("Stable");
@@ -798,7 +910,7 @@ public sealed partial class TorService
             return candidates[^1];
         }
 
-        var exit = Pick(r => r.Flags.Contains("Exit") && !r.Flags.Contains("BadExit"));
+        var exit = Pick(r => r.Flags.Contains("Exit") && !r.Flags.Contains("BadExit") && (exitFilter == null || exitFilter(r)));
         var guard = Pick(r => r.Flags.Contains("Guard"));
         if (exit == null || guard == null) return null;
 
@@ -838,14 +950,15 @@ public sealed partial class TorService
             else
             {
                 static bool ExitCircuit(string[] p) =>
-                    p.Any(t => t.StartsWith("PURPOSE=", StringComparison.Ordinal) && IsExitPurpose(t["PURPOSE=".Length..]));
+                    p.Any(t => t.StartsWith("PURPOSE=", StringComparison.Ordinal) && IsExitPurpose(t["PURPOSE=".Length..]))
+                    && !p.Any(t => t.StartsWith("BUILD_FLAGS=", StringComparison.Ordinal)
+                        && (t.Contains("IS_INTERNAL") || t.Contains("ONEHOP_TUNNEL")));
 
                 selected = circuits.FirstOrDefault(p => p[0] == _displayedCircuitId && ExitCircuit(p));
                 if (selected == null)
                 {
                     selected = circuits
-                        .Where(p => ExitCircuit(p) && !p.Any(t => t.StartsWith("BUILD_FLAGS=", StringComparison.Ordinal)
-                            && (t.Contains("IS_INTERNAL") || t.Contains("ONEHOP_TUNNEL"))))
+                        .Where(ExitCircuit)
                         .OrderByDescending(p => int.TryParse(p[0], out var n) ? n : 0)
                         .FirstOrDefault();
                     _displayedCircuitId = selected?[0];
@@ -860,7 +973,7 @@ public sealed partial class TorService
                 return;
             }
 
-            var entryRole = CustomMode ? "Entry" : "Guard";
+            var entryRole = _useBridges ? "Bridge" : CustomMode ? "Entry" : "Guard";
             var result = await BuildHopsAsync(control, selected[2], (i, count) =>
                 i == 0 ? entryRole : i == count - 1 ? "Exit" : "Middle").ConfigureAwait(false);
             SetCircuitLoading(false);

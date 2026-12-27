@@ -7,8 +7,8 @@ namespace TorControl;
 
 public partial class App : Application
 {
-    private const string MutexName = @"Local\TorControl.SingleInstance";
-    private const string ShowEventName = @"Local\TorControl.Show";
+    private static readonly string MutexName = @"Local\TorControl.SingleInstance" + AppPaths.InstanceSuffix;
+    private static readonly string ShowEventName = @"Local\TorControl.Show" + AppPaths.InstanceSuffix;
 
     private Mutex? _mutex;
     private EventWaitHandle? _showEvent;
