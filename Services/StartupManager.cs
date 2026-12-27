@@ -30,8 +30,16 @@ public static class StartupManager
 
     public static void RefreshPath()
     {
-        using var key = Registry.CurrentUser.OpenSubKey(RunKey, true);
-        if (key?.GetValue(ValueName) is string current && current != Command)
-            key.SetValue(ValueName, Command);
+        if (AppPaths.InstanceSuffix.Length > 0) return;
+        try
+        {
+            using var key = Registry.CurrentUser.OpenSubKey(RunKey, true);
+            if (key?.GetValue(ValueName) is string current && current != Command)
+                key.SetValue(ValueName, Command);
+        }
+        catch (Exception ex)
+        {
+            AppLog.Write("Could not refresh the startup entry: " + ex.Message);
+        }
     }
 }
