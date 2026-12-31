@@ -589,6 +589,20 @@ public sealed partial class MainViewModel : ObservableObject
         }
     }
 
+    private async void OnSiteRenamed(OnionSiteItem item, string name)
+    {
+        try
+        {
+            SiteError = null;
+            await Task.Run(() => _tor.RenameOnionSiteAsync(item.Id, name));
+        }
+        catch (Exception ex)
+        {
+            SiteError = ex.Message;
+        }
+        SyncOnionSites();
+    }
+
     private async void OnSiteEnabledChanged(OnionSiteItem item, bool enabled)
     {
         try
@@ -616,7 +630,7 @@ public sealed partial class MainViewModel : ObservableObject
             if (item != null)
                 item.Update(site);
             else
-                OnionSites.Add(new OnionSiteItem(site, OnSiteEnabledChanged));
+                OnionSites.Add(new OnionSiteItem(site, OnSiteEnabledChanged, OnSiteRenamed));
         }
         OnPropertyChanged(nameof(HasOnionSites));
         OnPropertyChanged(nameof(NoOnionSites));

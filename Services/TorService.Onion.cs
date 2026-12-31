@@ -77,6 +77,36 @@ public sealed partial class TorService
         }
     }
 
+    public async Task RenameOnionSiteAsync(string id, string name)
+    {
+        name = name.Trim();
+        if (name.Length == 0) throw new InvalidOperationException("Give the site a name.");
+        if (name.Length > 40) name = name[..40];
+
+        await _sitesGate.WaitAsync().ConfigureAwait(false);
+        try
+        {
+            var site = FindSite(id);
+            if (site == null || site.Name == name) return;
+            var previous = site.Name;
+            site.Name = name;
+            try
+            {
+                SaveSites();
+            }
+            catch
+            {
+                site.Name = previous;
+                throw;
+            }
+        }
+        finally
+        {
+            _sitesGate.Release();
+            OnionSitesChanged?.Invoke();
+        }
+    }
+
     public byte[] ExportOnionSiteKey(string id)
     {
         var site = FindSite(id) ?? throw new InvalidOperationException("That site no longer exists.");

@@ -12,12 +12,14 @@ public sealed partial class OnionSiteItem : ObservableObject
     private static readonly Brush ErrorBrush = Freeze(Color.FromRgb(240, 100, 100));
 
     private readonly Action<OnionSiteItem, bool> _enabledChanged;
+    private readonly Action<OnionSiteItem, string> _renamed;
     private bool _updating;
 
-    public OnionSiteItem(OnionSiteInfo info, Action<OnionSiteItem, bool> enabledChanged)
+    public OnionSiteItem(OnionSiteInfo info, Action<OnionSiteItem, bool> enabledChanged, Action<OnionSiteItem, string> renamed)
     {
         Id = info.Id;
         _enabledChanged = enabledChanged;
+        _renamed = renamed;
         Update(info);
     }
 
@@ -87,6 +89,11 @@ public sealed partial class OnionSiteItem : ObservableObject
         {
             _updating = false;
         }
+    }
+
+    partial void OnNameChanged(string value)
+    {
+        if (!_updating) _renamed(this, value);
     }
 
     partial void OnIsEnabledChanged(bool value)

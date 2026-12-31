@@ -86,6 +86,8 @@ public partial class MainWindow : Window
         _lastHidden = DateTime.UtcNow;
         _activated = false;
         _viewModel.IsActionsOpen = false;
+        if (Keyboard.FocusedElement is TextBox { Tag: "SiteName" } nameBox)
+            nameBox.GetBindingExpression(TextBox.TextProperty)?.UpdateSource();
         Hide();
     }
 
@@ -177,6 +179,18 @@ public partial class MainWindow : Window
 
     private void OnPreviewKeyDown(object sender, KeyEventArgs e)
     {
+        if (e.OriginalSource is TextBox { Tag: "SiteName" } nameBox && e.Key is Key.Escape or Key.Enter)
+        {
+            var binding = nameBox.GetBindingExpression(TextBox.TextProperty);
+            if (e.Key == Key.Enter) binding?.UpdateSource();
+            else binding?.UpdateTarget();
+            FocusManager.SetFocusedElement(this, null);
+            Keyboard.ClearFocus();
+            Focus();
+            e.Handled = true;
+            return;
+        }
+
         if (e.Key != Key.Escape) return;
         if (_viewModel.IsSettingsOpen)
             _viewModel.IsSettingsOpen = false;
