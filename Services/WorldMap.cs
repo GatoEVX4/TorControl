@@ -1,7 +1,7 @@
 using System.Globalization;
 using System.IO;
-using System.Windows;
-using System.Windows.Media;
+using Avalonia;
+using Avalonia.Media;
 
 namespace TorControl.Services;
 
@@ -70,16 +70,17 @@ public static class WorldMap
 
     private static Geometry Build(IEnumerable<Point[]> rings)
     {
-        var geometry = new StreamGeometry { FillRule = FillRule.Nonzero };
+        var geometry = new StreamGeometry();
         using (var context = geometry.Open())
         {
+            context.SetFillRule(FillRule.NonZero);
             foreach (var ring in rings)
             {
-                context.BeginFigure(ring[0], true, true);
-                context.PolyLineTo(ring.Skip(1).ToList(), true, false);
+                context.BeginFigure(ring[0], true);
+                for (var i = 1; i < ring.Length; i++) context.LineTo(ring[i]);
+                context.EndFigure(true);
             }
         }
-        geometry.Freeze();
         return geometry;
     }
 

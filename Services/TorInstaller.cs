@@ -1,4 +1,4 @@
-﻿using System.Formats.Tar;
+using System.Formats.Tar;
 using System.IO;
 using System.IO.Compression;
 using System.Net.Http;
@@ -20,10 +20,38 @@ public sealed partial class TorInstaller
     [GeneratedRegex("href=\"(\\d+(?:\\.\\d+)+)/\"")]
     private static partial Regex VersionRegex();
 
+    private static string ExeName => OperatingSystem.IsWindows() ? "tor.exe" : "tor";
+
+    private static string BundlePlatform
+    {
+        get
+        {
+            var arch = System.Runtime.InteropServices.RuntimeInformation.OSArchitecture;
+            if (OperatingSystem.IsWindows())
+                return arch == System.Runtime.InteropServices.Architecture.X86 ? "windows-i686" : "windows-x86_64";
+            if (OperatingSystem.IsLinux())
+            {
+                return arch switch
+                {
+                    System.Runtime.InteropServices.Architecture.X64 => "linux-x86_64",
+                    System.Runtime.InteropServices.Architecture.Arm64 => "linux-aarch64",
+                    System.Runtime.InteropServices.Architecture.X86 => "linux-i686",
+                    _ => throw new PlatformNotSupportedException("There is no Tor Expert Bundle for this processor.")
+                };
+            }
+            if (OperatingSystem.IsMacOS())
+                return arch == System.Runtime.InteropServices.Architecture.Arm64 ? "macos-aarch64" : "macos-x86_64";
+            throw new PlatformNotSupportedException("There is no Tor Expert Bundle for this system.");
+        }
+    }
+
     public static TorPaths? FindInstalled()
     {
         if (!Directory.Exists(AppPaths.TorDir)) return null;
-        var exe = Directory.EnumerateFiles(AppPaths.TorDir, "tor.exe", SearchOption.AllDirectories).FirstOrDefault();
+        var exe = Directory.EnumerateFiles(AppPaths.TorDir, ExeName, SearchOption.AllDirectories)
+            .FirstOrDefault(path => !Path.GetRelativePath(AppPaths.TorDir, path)
+                .Split(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)
+                .Contains("debug", StringComparer.OrdinalIgnoreCase));
         var geoIp = Directory.EnumerateFiles(AppPaths.TorDir, "geoip", SearchOption.AllDirectories).FirstOrDefault();
         var geoIp6 = Directory.EnumerateFiles(AppPaths.TorDir, "geoip6", SearchOption.AllDirectories).FirstOrDefault();
         return exe != null && geoIp != null && geoIp6 != null ? new TorPaths(exe, geoIp, geoIp6) : null;
@@ -37,7 +65,7 @@ public sealed partial class TorInstaller
         using var http = new HttpClient { Timeout = TimeSpan.FromMinutes(10) };
         http.DefaultRequestHeaders.UserAgent.ParseAdd("TorControl/1.0");
 
-        var arch = Environment.Is64BitOperatingSystem ? "x86_64" : "i686";
+        var platform = BundlePlatform;
         Exception? lastError = null;
 
         foreach (var mirror in Mirrors)
@@ -48,7 +76,7 @@ public sealed partial class TorInstaller
                 var versions = await GetVersionsAsync(http, mirror, ct).ConfigureAwait(false);
                 foreach (var version in versions.Take(4))
                 {
-                    var fileName = $"tor-expert-bundle-windows-{arch}-{version}.tar.gz";
+                    var fileName = $"tor-expert-bundle-{platform}-{version}.tar.gz";
                     var url = $"{mirror}{version}/{fileName}";
                     using var head = await http.SendAsync(new HttpRequestMessage(HttpMethod.Head, url), ct).ConfigureAwait(false);
                     if (!head.IsSuccessStatusCode) continue;

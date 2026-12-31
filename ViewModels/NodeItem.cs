@@ -1,5 +1,5 @@
 using System.Globalization;
-using System.Windows.Media;
+using Avalonia.Media.Imaging;
 using CommunityToolkit.Mvvm.ComponentModel;
 
 namespace TorControl.ViewModels;
@@ -38,7 +38,7 @@ public sealed partial class NodeItem : ObservableObject
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasFlag), nameof(NoFlag), nameof(FlagWidth), nameof(FlagHeight))]
-    private ImageSource? _flag;
+    private Bitmap? _flag;
 
     public bool HasFlag => Flag != null;
     public bool NoFlag => Flag == null;
@@ -46,7 +46,9 @@ public sealed partial class NodeItem : ObservableObject
     public double FlagHeight => Math.Min(FlagBoxHeight, FlagBoxWidth / AspectRatio);
 
     private double AspectRatio =>
-        Flag is { Width: > 0, Height: > 0 } image ? image.Width / image.Height : FlagBoxWidth / FlagBoxHeight;
+        Flag is { } image && image.Size.Width > 0 && image.Size.Height > 0
+            ? image.Size.Width / image.Size.Height
+            : FlagBoxWidth / FlagBoxHeight;
 
     internal static string ResolveCountryName(string countryCode)
     {

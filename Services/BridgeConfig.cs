@@ -13,11 +13,12 @@ public static partial class BridgeConfig
     public const string Custom = "custom";
 
     private const string PluginFolder = "pluggable_transports";
+    private static readonly string ExeSuffix = OperatingSystem.IsWindows() ? ".exe" : string.Empty;
 
     private static readonly string[] DefaultPlugins =
     {
-        "ClientTransportPlugin meek_lite,obfs2,obfs3,obfs4,scramblesuit,webtunnel exec ${pt_path}lyrebird.exe",
-        "ClientTransportPlugin snowflake exec ${pt_path}lyrebird.exe"
+        "ClientTransportPlugin meek_lite,obfs2,obfs3,obfs4,scramblesuit,webtunnel exec ${pt_path}lyrebird" + ExeSuffix,
+        "ClientTransportPlugin snowflake exec ${pt_path}lyrebird" + ExeSuffix
     };
 
     private static readonly HashSet<string> Transports = new(StringComparer.OrdinalIgnoreCase)
@@ -63,7 +64,7 @@ public static partial class BridgeConfig
         if (mode == None) return string.Empty;
 
         var pluginDir = Path.Combine(Path.GetDirectoryName(torExe)!, PluginFolder);
-        if (!File.Exists(Path.Combine(pluginDir, "lyrebird.exe")))
+        if (!File.Exists(Path.Combine(pluginDir, OperatingSystem.IsWindows() ? "lyrebird.exe" : "lyrebird")))
             throw new InvalidOperationException("This Tor bundle does not include the bridge transports.");
 
         JsonElement? config = null;
@@ -111,7 +112,7 @@ public static partial class BridgeConfig
         var sb = new StringBuilder();
         sb.AppendLine("UseBridges 1");
         foreach (var plugin in plugins)
-            sb.AppendLine(plugin.Replace("${pt_path}", PluginFolder + "\\").ReplaceLineEndings(" "));
+            sb.AppendLine(plugin.Replace("${pt_path}", PluginFolder + Path.DirectorySeparatorChar).ReplaceLineEndings(" "));
         foreach (var bridge in bridges)
             sb.AppendLine("Bridge " + bridge);
         return sb.ToString();

@@ -1,8 +1,7 @@
 using System.Collections.ObjectModel;
-using System.Windows;
-using System.Windows.Media;
-using System.Windows.Media.Imaging;
-using System.Windows.Threading;
+using Avalonia.Media;
+using Avalonia.Media.Imaging;
+using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using TorControl.Controls;
@@ -12,22 +11,20 @@ namespace TorControl.ViewModels;
 
 public sealed partial class MainViewModel : ObservableObject
 {
-    private static readonly Brush StoppedBrush = Freeze(new SolidColorBrush(Color.FromRgb(140, 140, 140)));
-    private static readonly Brush StartingBrush = Freeze(new SolidColorBrush(Color.FromRgb(240, 200, 90)));
-    private static readonly Brush RunningBrush = Freeze(new SolidColorBrush(Color.FromRgb(125, 220, 140)));
-    private static readonly Brush ErrorBrush = Freeze(new SolidColorBrush(Color.FromRgb(240, 100, 100)));
+    private static readonly IBrush StoppedBrush = new SolidColorBrush(Color.FromRgb(140, 140, 140)).ToImmutable();
+    private static readonly IBrush StartingBrush = new SolidColorBrush(Color.FromRgb(240, 200, 90)).ToImmutable();
+    private static readonly IBrush RunningBrush = new SolidColorBrush(Color.FromRgb(125, 220, 140)).ToImmutable();
+    private static readonly IBrush ErrorBrush = new SolidColorBrush(Color.FromRgb(240, 100, 100)).ToImmutable();
 
     private readonly TorService _tor = new();
     private readonly FlagService _flags = new();
     private readonly AppSettings _settings;
-    private readonly Dispatcher _dispatcher;
     private readonly bool _initialized;
     private CancellationTokenSource? _portDebounce;
     private CancellationTokenSource? _hopsDebounce;
 
     public MainViewModel()
     {
-        _dispatcher = Application.Current.Dispatcher;
         _settings = AppSettings.Load();
 
         _socksPort = _settings.SocksPort;
@@ -40,15 +37,15 @@ public sealed partial class MainViewModel : ObservableObject
             HopOptions.Add(new HopOption(value) { IsSelected = value == CurrentHops });
         _startWithWindows = StartupManager.IsEnabled;
 
-        _tor.StatusChanged += (status, message) => _dispatcher.BeginInvoke(() => OnTorStatus(status, message));
-        _tor.BootstrapChanged += progress => _dispatcher.BeginInvoke(() => Bootstrap = progress);
-        _tor.CircuitChanged += hops => _dispatcher.BeginInvoke(() => OnCircuit(hops));
-        _tor.CircuitLoadingChanged += loading => _dispatcher.BeginInvoke(() => IsCircuitLoading = loading);
-        _tor.OnionCircuitChanged += (host, hops) => _dispatcher.BeginInvoke(() => OnOnionCircuit(host, hops));
-        _tor.OnionLoadingChanged += loading => _dispatcher.BeginInvoke(() => IsOnionLoading = loading);
-        _tor.OnionSitesChanged += () => _dispatcher.BeginInvoke(SyncOnionSites);
-        _tor.BandwidthChanged += (read, written) => _dispatcher.BeginInvoke(() => OnBandwidth(read, written));
-        _tor.ExitCountriesChanged += countries => _dispatcher.BeginInvoke(() => OnExitCountries(countries));
+        _tor.StatusChanged += (status, message) => Dispatcher.UIThread.Post(() => OnTorStatus(status, message));
+        _tor.BootstrapChanged += progress => Dispatcher.UIThread.Post(() => Bootstrap = progress);
+        _tor.CircuitChanged += hops => Dispatcher.UIThread.Post(() => OnCircuit(hops));
+        _tor.CircuitLoadingChanged += loading => Dispatcher.UIThread.Post(() => IsCircuitLoading = loading);
+        _tor.OnionCircuitChanged += (host, hops) => Dispatcher.UIThread.Post(() => OnOnionCircuit(host, hops));
+        _tor.OnionLoadingChanged += loading => Dispatcher.UIThread.Post(() => IsOnionLoading = loading);
+        _tor.OnionSitesChanged += () => Dispatcher.UIThread.Post(SyncOnionSites);
+        _tor.BandwidthChanged += (read, written) => Dispatcher.UIThread.Post(() => OnBandwidth(read, written));
+        _tor.ExitCountriesChanged += countries => Dispatcher.UIThread.Post(() => OnExitCountries(countries));
 
         _selectedBridge = BridgeOptions.FirstOrDefault(o => o.Id == _settings.BridgeMode) ?? BridgeOptions[0];
         _customBridges = _settings.CustomBridges;
@@ -118,7 +115,7 @@ public sealed partial class MainViewModel : ObservableObject
                 return;
             }
         }
-        _ = ApplyBridgesAsync();
+        _ = ApplyBridgesAsync(false);
     }
 
     [RelayCommand]
@@ -134,17 +131,34 @@ public sealed partial class MainViewModel : ObservableObject
             return;
         }
         BridgeError = null;
-        await ApplyBridgesAsync();
+        await ApplyBridgesAsync(true);
     }
 
-    private async Task ApplyBridgesAsync()
+    private readonly SemaphoreSlim _bridgeGate = new(1, 1);
+    private Task? _connectTask;
+
+    private async Task ApplyBridgesAsync(bool force)
     {
-        _settings.BridgeMode = SelectedBridge.Id;
-        _settings.CustomBridges = CustomBridges;
-        _settings.Save();
-        if (Status is TorStatus.Stopped or TorStatus.Error) return;
-        await Task.Run(_tor.StopAsync);
-        await ConnectAsync();
+        await _bridgeGate.WaitAsync();
+        try
+        {
+            var mode = SelectedBridge?.Id ?? BridgeConfig.None;
+            var unchanged = _settings.BridgeMode == mode
+                && (mode != BridgeConfig.Custom || _settings.CustomBridges == CustomBridges);
+            if (unchanged && !force) return;
+
+            _settings.BridgeMode = mode;
+            _settings.CustomBridges = CustomBridges;
+            _settings.Save();
+            if (unchanged || Status is TorStatus.Stopped or TorStatus.Error) return;
+            await Task.Run(_tor.StopAsync);
+            try { await (_connectTask ?? Task.CompletedTask); } catch { }
+            _ = ConnectAsync();
+        }
+        finally
+        {
+            _bridgeGate.Release();
+        }
     }
 
     private void OnExitCountries(IReadOnlyList<ExitCountry> countries)
@@ -354,7 +368,7 @@ public sealed partial class MainViewModel : ObservableObject
     public double ProgressFraction => Math.Clamp(Bootstrap / 100.0, 0, 1);
 
     [ObservableProperty]
-    private double? _socksPort;
+    private decimal? _socksPort;
 
     [ObservableProperty]
     private double? _hops;
@@ -399,7 +413,7 @@ public sealed partial class MainViewModel : ObservableObject
         _ => "Connect"
     };
 
-    public Brush StatusBrush => Status switch
+    public IBrush StatusBrush => Status switch
     {
         TorStatus.Running => RunningBrush,
         TorStatus.Starting or TorStatus.Installing => StartingBrush,
@@ -464,10 +478,10 @@ public sealed partial class MainViewModel : ObservableObject
     private string _newSiteName = string.Empty;
 
     [ObservableProperty]
-    private double? _newSiteOnionPort = 80;
+    private decimal? _newSiteOnionPort = 80;
 
     [ObservableProperty]
-    private double? _newSiteLocalPort = 8080;
+    private decimal? _newSiteLocalPort = 8080;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasSiteError))]
@@ -563,9 +577,10 @@ public sealed partial class MainViewModel : ObservableObject
     private async Task CopySiteAddressAsync(OnionSiteItem? item)
     {
         if (item?.FullAddress == null) return;
+        if (CopyText == null) return;
         try
         {
-            Clipboard.SetText(item.FullAddress);
+            await CopyText(item.FullAddress);
         }
         catch
         {
@@ -652,19 +667,29 @@ public sealed partial class MainViewModel : ObservableObject
         }
         catch (Exception ex)
         {
-            MessageBox.Show($"Some files could not be deleted:\n{ex.Message}\n\nFolder: {AppPaths.Root}", "Tor Control");
+            if (ShowMessage != null)
+                await ShowMessage("Tor Control", $"Some files could not be deleted:\n{ex.Message}\n\nFolder: {AppPaths.Root}");
         }
-        Application.Current.Shutdown();
+        ExitRequested?.Invoke();
     }
 
+    public event Action? ExitRequested;
+
+    public Func<string, Task>? CopyText { get; set; }
+
+    public Func<string, string, Task>? ShowMessage { get; set; }
+
     [RelayCommand]
-    private void Exit() => Application.Current.Shutdown();
+    private void Exit() => ExitRequested?.Invoke();
 
     private async Task ConnectAsync()
     {
         ErrorMessage = null;
         _tor.Configure(_settings.BridgeMode, _settings.CustomBridges, _settings.ExitCountry);
-        await Task.Run(() => _tor.StartAsync(CurrentPort, CurrentHops));
+        var port = CurrentPort;
+        var hops = CurrentHops;
+        var connect = _connectTask = Task.Run(() => _tor.StartAsync(port, hops));
+        await connect;
     }
 
     private void OnTorStatus(TorStatus status, string message)
@@ -738,20 +763,14 @@ public sealed partial class MainViewModel : ObservableObject
         if (path == null) return;
         try
         {
-            var image = new BitmapImage();
-            image.BeginInit();
-            image.CacheOption = BitmapCacheOption.OnLoad;
-            image.UriSource = new Uri(path);
-            image.EndInit();
-            image.Freeze();
-            item.Flag = image;
+            item.Flag = new Bitmap(path);
         }
         catch
         {
         }
     }
 
-    partial void OnSocksPortChanged(double? value)
+    partial void OnSocksPortChanged(decimal? value)
     {
         if (!_initialized || value is null) return;
         var port = (int)value.Value;
@@ -845,11 +864,5 @@ public sealed partial class MainViewModel : ObservableObject
             return;
         }
         await action();
-    }
-
-    private static Brush Freeze(SolidColorBrush brush)
-    {
-        brush.Freeze();
-        return brush;
     }
 }

@@ -1,76 +1,68 @@
-using System.Windows;
-using System.Windows.Media;
-using System.Windows.Media.Animation;
+using System.Diagnostics;
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Media;
 using TorControl.Services;
 
 namespace TorControl.Controls;
 
 public sealed record MapNode(string CountryCode, string Key);
 
-public sealed class CircuitMap : FrameworkElement
+public sealed class CircuitMap : Control
 {
     private const double MinSpan = 46;
     private const double Padding = 1.7;
     private const int ArcSegments = 28;
     private const double MinNodeGap = 17;
+    private const double ViewMilliseconds = 750;
+    private const double ArcDelayMilliseconds = 350;
+    private const double ArcMilliseconds = 420;
 
-    private static readonly Brush LandBrush = Freeze(new SolidColorBrush(Color.FromArgb(24, 255, 255, 255)));
-    private static readonly Brush BorderBrush = Freeze(new SolidColorBrush(Color.FromArgb(46, 255, 255, 255)));
-    private static readonly Brush HighlightBrush = Freeze(new SolidColorBrush(Color.FromArgb(56, 255, 255, 255)));
-    private static readonly Brush NodeBrush = Freeze(new SolidColorBrush(Color.FromRgb(125, 220, 140)));
-    private static readonly Brush HaloBrush = Freeze(new SolidColorBrush(Color.FromArgb(60, 125, 220, 140)));
-    private static readonly Pen ArcPen = Freeze(new Pen(new SolidColorBrush(Color.FromArgb(225, 255, 255, 255)), 1.5)
-    {
-        StartLineCap = PenLineCap.Round,
-        EndLineCap = PenLineCap.Round,
-        LineJoin = PenLineJoin.Round
-    });
-    private static readonly Pen ArcGlowPen = Freeze(new Pen(new SolidColorBrush(Color.FromArgb(34, 255, 255, 255)), 5)
-    {
-        StartLineCap = PenLineCap.Round,
-        EndLineCap = PenLineCap.Round,
-        LineJoin = PenLineJoin.Round
-    });
+    private static readonly IBrush LandBrush = new SolidColorBrush(Color.FromArgb(24, 255, 255, 255)).ToImmutable();
+    private static readonly IBrush BorderBrush = new SolidColorBrush(Color.FromArgb(46, 255, 255, 255)).ToImmutable();
+    private static readonly IBrush HighlightBrush = new SolidColorBrush(Color.FromArgb(56, 255, 255, 255)).ToImmutable();
+    private static readonly IBrush NodeBrush = new SolidColorBrush(Color.FromRgb(125, 220, 140)).ToImmutable();
+    private static readonly IBrush HaloBrush = new SolidColorBrush(Color.FromArgb(60, 125, 220, 140)).ToImmutable();
+    private static readonly IPen ArcPen = new Pen(new SolidColorBrush(Color.FromArgb(225, 255, 255, 255)).ToImmutable(), 1.5,
+        lineCap: PenLineCap.Round, lineJoin: PenLineJoin.Round).ToImmutable();
+    private static readonly IPen ArcGlowPen = new Pen(new SolidColorBrush(Color.FromArgb(34, 255, 255, 255)).ToImmutable(), 5,
+        lineCap: PenLineCap.Round, lineJoin: PenLineJoin.Round).ToImmutable();
 
-    public static readonly DependencyProperty NodesProperty = DependencyProperty.Register(
-        nameof(Nodes), typeof(IReadOnlyList<MapNode>), typeof(CircuitMap),
-        new FrameworkPropertyMetadata(null, (d, _) => ((CircuitMap)d).OnNodesChanged()));
+    public static readonly StyledProperty<IReadOnlyList<MapNode>?> NodesProperty =
+        AvaloniaProperty.Register<CircuitMap, IReadOnlyList<MapNode>?>(nameof(Nodes));
 
-    public static readonly DependencyProperty ViewProperty = DependencyProperty.Register(
-        nameof(View), typeof(Rect), typeof(CircuitMap),
-        new FrameworkPropertyMetadata(Rect.Empty, FrameworkPropertyMetadataOptions.AffectsRender));
-
-    public static readonly DependencyProperty ProgressProperty = DependencyProperty.Register(
-        nameof(Progress), typeof(double), typeof(CircuitMap),
-        new FrameworkPropertyMetadata(0.0, FrameworkPropertyMetadataOptions.AffectsRender));
-
+    private readonly Stopwatch _clock = Stopwatch.StartNew();
     private List<(Point Location, string Code)> _points = new();
     private string _signature = string.Empty;
+    private Rect _view;
+    private Rect _viewFrom;
+    private Rect _viewTo;
+    private double _viewStart = double.NaN;
+    private double _progress;
+    private double _progressStart = double.NaN;
+    private bool _frameRequested;
 
     public CircuitMap()
     {
         ClipToBounds = true;
-        SizeChanged += (_, _) => MoveView(false);
-        IsVisibleChanged += (_, _) => { if (IsVisible) MoveView(false); };
     }
 
     public IReadOnlyList<MapNode>? Nodes
     {
-        get => (IReadOnlyList<MapNode>?)GetValue(NodesProperty);
+        get => GetValue(NodesProperty);
         set => SetValue(NodesProperty, value);
     }
 
-    public Rect View
+    protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
     {
-        get => (Rect)GetValue(ViewProperty);
-        set => SetValue(ViewProperty, value);
+        base.OnPropertyChanged(change);
+        if (change.Property == NodesProperty)
+            OnNodesChanged();
+        else if (change.Property == BoundsProperty || change.Property == IsVisibleProperty)
+            MoveView(false);
     }
 
-    public double Progress
-    {
-        get => (double)GetValue(ProgressProperty);
-        set => SetValue(ProgressProperty, value);
-    }
+    private bool CanAnimate => IsEffectivelyVisible && Bounds.Width > 0 && TopLevel.GetTopLevel(this) != null;
 
     private void OnNodesChanged()
     {
@@ -86,49 +78,109 @@ public sealed class CircuitMap : FrameworkElement
                 _points.Add((location, node.CountryCode));
         }
 
-        var animate = IsVisible && ActualWidth > 0;
+        var animate = CanAnimate;
         MoveView(animate);
 
         var arcs = Math.Max(_points.Count - 1, 0);
         if (animate && arcs > 0)
         {
-            var draw = new DoubleAnimation(0, arcs, new Duration(TimeSpan.FromMilliseconds(420 * arcs)))
-            {
-                BeginTime = TimeSpan.FromMilliseconds(350),
-                EasingFunction = new SineEase { EasingMode = EasingMode.EaseInOut }
-            };
-            Progress = 0;
-            BeginAnimation(ProgressProperty, draw);
+            _progress = 0;
+            _progressStart = _clock.Elapsed.TotalMilliseconds;
+            RequestFrame();
         }
         else
         {
-            BeginAnimation(ProgressProperty, null);
-            Progress = arcs;
+            _progressStart = double.NaN;
+            _progress = arcs;
         }
+        InvalidateVisual();
     }
 
     private void MoveView(bool animate)
     {
-        if (ActualWidth <= 0 || ActualHeight <= 0) return;
+        if (Bounds.Width <= 0 || Bounds.Height <= 0) return;
         var target = FitView();
-        if (animate && !View.IsEmpty)
+        if (animate && _view.Width > 0)
         {
-            var move = new RectAnimation(target, new Duration(TimeSpan.FromMilliseconds(750)))
-            {
-                EasingFunction = new CubicEase { EasingMode = EasingMode.EaseInOut }
-            };
-            BeginAnimation(ViewProperty, move, HandoffBehavior.SnapshotAndReplace);
+            _viewFrom = _view;
+            _viewTo = target;
+            _viewStart = _clock.Elapsed.TotalMilliseconds;
+            RequestFrame();
         }
         else
         {
-            BeginAnimation(ViewProperty, null);
-            View = target;
+            _viewStart = double.NaN;
+            _view = target;
         }
+        InvalidateVisual();
     }
+
+    private void RequestFrame()
+    {
+        if (_frameRequested) return;
+        var top = TopLevel.GetTopLevel(this);
+        if (top == null)
+        {
+            Finish();
+            return;
+        }
+        _frameRequested = true;
+        top.RequestAnimationFrame(_ =>
+        {
+            _frameRequested = false;
+            Advance();
+        });
+    }
+
+    private void Finish()
+    {
+        if (!double.IsNaN(_viewStart)) _view = _viewTo;
+        _viewStart = double.NaN;
+        _progressStart = double.NaN;
+        _progress = Math.Max(_points.Count - 1, 0);
+        InvalidateVisual();
+    }
+
+    private void Advance()
+    {
+        if (!CanAnimate)
+        {
+            Finish();
+            return;
+        }
+
+        var now = _clock.Elapsed.TotalMilliseconds;
+        var running = false;
+
+        if (!double.IsNaN(_viewStart))
+        {
+            var t = Math.Clamp((now - _viewStart) / ViewMilliseconds, 0, 1);
+            var eased = t < 0.5 ? 4 * t * t * t : 1 - Math.Pow(-2 * t + 2, 3) / 2;
+            _view = new Rect(
+                Lerp(_viewFrom.X, _viewTo.X, eased), Lerp(_viewFrom.Y, _viewTo.Y, eased),
+                Lerp(_viewFrom.Width, _viewTo.Width, eased), Lerp(_viewFrom.Height, _viewTo.Height, eased));
+            if (t >= 1) _viewStart = double.NaN;
+            else running = true;
+        }
+
+        if (!double.IsNaN(_progressStart))
+        {
+            var arcs = Math.Max(_points.Count - 1, 0);
+            var t = arcs == 0 ? 1 : Math.Clamp((now - _progressStart - ArcDelayMilliseconds) / (ArcMilliseconds * arcs), 0, 1);
+            _progress = arcs * (-(Math.Cos(Math.PI * t) - 1) / 2);
+            if (t >= 1) _progressStart = double.NaN;
+            else running = true;
+        }
+
+        InvalidateVisual();
+        if (running) RequestFrame();
+    }
+
+    private static double Lerp(double from, double to, double amount) => from + (to - from) * amount;
 
     private Rect FitView()
     {
-        var aspect = ActualWidth / ActualHeight;
+        var aspect = Bounds.Width / Bounds.Height;
         Rect box;
         if (_points.Count == 0)
         {
@@ -136,67 +188,68 @@ public sealed class CircuitMap : FrameworkElement
         }
         else
         {
-            box = new Rect(_points[0].Location, _points[0].Location);
-            foreach (var point in _points) box.Union(point.Location);
-            var width = Math.Max(box.Width * Padding, MinSpan);
-            var height = Math.Max(box.Height * Padding, MinSpan / aspect);
-            var center = new Point(box.X + box.Width / 2, box.Y + box.Height / 2);
-            box = new Rect(center.X - width / 2, center.Y - height / 2, width, height);
+            double left = double.MaxValue, top = double.MaxValue, right = double.MinValue, bottom = double.MinValue;
+            foreach (var (location, _) in _points)
+            {
+                left = Math.Min(left, location.X);
+                right = Math.Max(right, location.X);
+                top = Math.Min(top, location.Y);
+                bottom = Math.Max(bottom, location.Y);
+            }
+            var width = Math.Max((right - left) * Padding, MinSpan);
+            var height = Math.Max((bottom - top) * Padding, MinSpan / aspect);
+            box = new Rect((left + right) / 2 - width / 2, (top + bottom) / 2 - height / 2, width, height);
         }
 
-        var fitted = box;
         if (box.Width / box.Height < aspect)
         {
             var width = box.Height * aspect;
-            fitted = new Rect(box.X - (width - box.Width) / 2, box.Y, width, box.Height);
+            return new Rect(box.X - (width - box.Width) / 2, box.Y, width, box.Height);
         }
-        else
-        {
-            var height = box.Width / aspect;
-            fitted = new Rect(box.X, box.Y - (height - box.Height) / 2, box.Width, height);
-        }
-        return fitted;
+        var fittedHeight = box.Width / aspect;
+        return new Rect(box.X, box.Y - (fittedHeight - box.Height) / 2, box.Width, fittedHeight);
     }
 
-    protected override void OnRender(DrawingContext dc)
+    public override void Render(DrawingContext context)
     {
-        var view = View;
-        if (view.IsEmpty || view.Width <= 0 || ActualWidth <= 0 || ActualHeight <= 0) return;
+        var width = Bounds.Width;
+        var height = Bounds.Height;
+        if (_view.Width <= 0 || width <= 0 || height <= 0) return;
 
-        var scale = Math.Min(ActualWidth / view.Width, ActualHeight / view.Height);
-        var matrix = Matrix.Identity;
-        matrix.Translate(-(view.X + view.Width / 2), -(view.Y + view.Height / 2));
-        matrix.Scale(scale, scale);
-        matrix.Translate(ActualWidth / 2, ActualHeight / 2);
+        var scale = Math.Min(width / _view.Width, height / _view.Height);
+        var matrix = Matrix.CreateTranslation(-(_view.X + _view.Width / 2), -(_view.Y + _view.Height / 2))
+            * Matrix.CreateScale(scale, scale)
+            * Matrix.CreateTranslation(width / 2, height / 2);
 
-        dc.PushTransform(new MatrixTransform(matrix));
-        dc.DrawGeometry(LandBrush, new Pen(BorderBrush, 0.7 / scale), WorldMap.Land);
-        foreach (var code in _points.Select(p => p.Code).Distinct(StringComparer.OrdinalIgnoreCase))
+        using (context.PushTransform(matrix))
         {
-            if (WorldMap.GetCountry(code) is { } country) dc.DrawGeometry(HighlightBrush, null, country);
+            context.DrawGeometry(LandBrush, new Pen(BorderBrush, 0.7 / scale), WorldMap.Land);
+            foreach (var code in _points.Select(p => p.Code).Distinct(StringComparer.OrdinalIgnoreCase))
+            {
+                if (WorldMap.GetCountry(code) is { } country) context.DrawGeometry(HighlightBrush, null, country);
+            }
         }
-        dc.Pop();
 
         if (_points.Count == 0) return;
 
-        var screen = Spread(_points.Select(p => matrix.Transform(p.Location)).ToList());
-        var progress = Progress;
+        var screen = Spread(_points.Select(p => p.Location.Transform(matrix)).ToList());
+        var progress = _progress;
 
         for (var i = 0; i < screen.Count - 1; i++)
         {
             var amount = Math.Clamp(progress - i, 0, 1);
             if (amount <= 0) break;
             var arc = BuildArc(screen[i], screen[i + 1], amount);
-            dc.DrawGeometry(null, ArcGlowPen, arc);
-            dc.DrawGeometry(null, ArcPen, arc);
+            context.DrawGeometry(null, ArcGlowPen, arc);
+            context.DrawGeometry(null, ArcPen, arc);
         }
 
         for (var i = 0; i < screen.Count; i++)
         {
             var shown = i == 0 ? 1 : Math.Clamp((progress - (i - 1) - 0.8) / 0.2, 0, 1);
             if (shown <= 0) continue;
-            dc.DrawEllipse(HaloBrush, null, screen[i], 7.5 * shown, 7.5 * shown);
-            dc.DrawEllipse(NodeBrush, null, screen[i], 3.5 * shown, 3.5 * shown);
+            context.DrawEllipse(HaloBrush, null, screen[i], 7.5 * shown, 7.5 * shown);
+            context.DrawEllipse(NodeBrush, null, screen[i], 3.5 * shown, 3.5 * shown);
         }
     }
 
@@ -206,55 +259,63 @@ public sealed class CircuitMap : FrameworkElement
         for (var i = 0; i < points.Count; i++)
         {
             var group = Enumerable.Range(0, points.Count)
-                .Where(j => (points[j] - points[i]).Length < MinNodeGap)
+                .Where(j => Distance(points[j], points[i]) < MinNodeGap)
                 .ToList();
             if (group.Count < 2) continue;
 
             var center = new Point(group.Average(j => points[j].X), group.Average(j => points[j].Y));
             var index = group.IndexOf(i);
             var axis = points[group[1]] - points[group[0]];
-            if (group.Count == 2 && axis.Length > 0.5)
+            var length = Math.Sqrt(axis.X * axis.X + axis.Y * axis.Y);
+            if (group.Count == 2 && length > 0.5)
             {
-                axis.Normalize();
-                result[i] = center + axis * (index == 0 ? -MinNodeGap / 2 : MinNodeGap / 2);
+                var direction = index == 0 ? -MinNodeGap / 2 : MinNodeGap / 2;
+                result[i] = new Point(center.X + axis.X / length * direction, center.Y + axis.Y / length * direction);
                 continue;
             }
 
             var angle = 2 * Math.PI * index / group.Count - Math.PI / 2;
-            result[i] = center + new Vector(Math.Cos(angle), Math.Sin(angle)) * (MinNodeGap * 0.6);
+            result[i] = new Point(center.X + Math.Cos(angle) * MinNodeGap * 0.6, center.Y + Math.Sin(angle) * MinNodeGap * 0.6);
         }
         return result;
     }
 
+    private static double Distance(Point a, Point b)
+    {
+        var dx = a.X - b.X;
+        var dy = a.Y - b.Y;
+        return Math.Sqrt(dx * dx + dy * dy);
+    }
+
     private static Geometry BuildArc(Point from, Point to, double amount)
     {
-        var delta = to - from;
-        var middle = from + delta / 2;
-        var normal = new Vector(delta.Y, -delta.X);
-        if (normal.Y > 0) normal = -normal;
-        var control = middle + normal * 0.28;
+        var dx = to.X - from.X;
+        var dy = to.Y - from.Y;
+        var normalX = dy;
+        var normalY = -dx;
+        if (normalY > 0)
+        {
+            normalX = -normalX;
+            normalY = -normalY;
+        }
+        var controlX = from.X + dx / 2 + normalX * 0.28;
+        var controlY = from.Y + dy / 2 + normalY * 0.28;
 
         var geometry = new StreamGeometry();
         using (var context = geometry.Open())
         {
-            context.BeginFigure(from, false, false);
+            context.BeginFigure(from, false);
             var steps = Math.Max(1, (int)Math.Ceiling(ArcSegments * amount));
             for (var s = 1; s <= steps; s++)
             {
                 var t = Math.Min(amount, (double)s / ArcSegments);
                 var inverse = 1 - t;
-                var x = inverse * inverse * from.X + 2 * inverse * t * control.X + t * t * to.X;
-                var y = inverse * inverse * from.Y + 2 * inverse * t * control.Y + t * t * to.Y;
-                context.LineTo(new Point(x, y), true, true);
+                var x = inverse * inverse * from.X + 2 * inverse * t * controlX + t * t * to.X;
+                var y = inverse * inverse * from.Y + 2 * inverse * t * controlY + t * t * to.Y;
+                context.LineTo(new Point(x, y));
             }
+            context.EndFigure(false);
         }
-        geometry.Freeze();
         return geometry;
-    }
-
-    private static T Freeze<T>(T freezable) where T : Freezable
-    {
-        freezable.Freeze();
-        return freezable;
     }
 }

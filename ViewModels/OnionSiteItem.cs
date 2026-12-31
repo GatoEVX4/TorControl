@@ -1,4 +1,4 @@
-using System.Windows.Media;
+using Avalonia.Media;
 using CommunityToolkit.Mvvm.ComponentModel;
 using TorControl.Services;
 
@@ -6,10 +6,10 @@ namespace TorControl.ViewModels;
 
 public sealed partial class OnionSiteItem : ObservableObject
 {
-    private static readonly Brush OfflineBrush = Freeze(Color.FromRgb(140, 140, 140));
-    private static readonly Brush PublishingBrush = Freeze(Color.FromRgb(240, 200, 90));
-    private static readonly Brush OnlineBrush = Freeze(Color.FromRgb(125, 220, 140));
-    private static readonly Brush ErrorBrush = Freeze(Color.FromRgb(240, 100, 100));
+    private static readonly IBrush OfflineBrush = new SolidColorBrush(Color.FromRgb(140, 140, 140)).ToImmutable();
+    private static readonly IBrush PublishingBrush = new SolidColorBrush(Color.FromRgb(240, 200, 90)).ToImmutable();
+    private static readonly IBrush OnlineBrush = new SolidColorBrush(Color.FromRgb(125, 220, 140)).ToImmutable();
+    private static readonly IBrush ErrorBrush = new SolidColorBrush(Color.FromRgb(240, 100, 100)).ToImmutable();
 
     private readonly Action<OnionSiteItem, bool> _enabledChanged;
     private readonly Action<OnionSiteItem, string> _renamed;
@@ -39,7 +39,7 @@ public sealed partial class OnionSiteItem : ObservableObject
     private string _detail = string.Empty;
 
     [ObservableProperty]
-    private Brush _statusBrush = OfflineBrush;
+    private IBrush _statusBrush = OfflineBrush;
 
     [ObservableProperty]
     private bool _copied;
@@ -99,12 +99,5 @@ public sealed partial class OnionSiteItem : ObservableObject
     partial void OnIsEnabledChanged(bool value)
     {
         if (!_updating) _enabledChanged(this, value);
-    }
-
-    private static Brush Freeze(Color color)
-    {
-        var brush = new SolidColorBrush(color);
-        brush.Freeze();
-        return brush;
     }
 }

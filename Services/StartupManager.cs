@@ -1,3 +1,5 @@
+using System.IO;
+using System.Runtime.Versioning;
 using Microsoft.Win32;
 
 namespace TorControl.Services;
@@ -10,22 +12,48 @@ public static class StartupManager
 
     private static string Command => $"\"{Environment.ProcessPath}\" {TrayArgument}";
 
+    private static string DesktopFile => Path.Combine(
+        Environment.GetEnvironmentVariable("XDG_CONFIG_HOME") is { Length: > 0 } config
+            ? config
+            : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".config"),
+        "autostart", "torcontrol.desktop");
+
+    private static string DesktopEntry =>
+        "[Desktop Entry]\nType=Application\nName=Tor Control\n" +
+        $"Exec={Command}\nX-GNOME-Autostart-enabled=true\nTerminal=false\n";
+
     public static bool IsEnabled
     {
         get
         {
-            using var key = Registry.CurrentUser.OpenSubKey(RunKey);
-            return key?.GetValue(ValueName) is string;
+            try
+            {
+                return OperatingSystem.IsWindows() ? ReadRegistry() != null : File.Exists(DesktopFile);
+            }
+            catch
+            {
+                return false;
+            }
         }
     }
 
     public static void SetEnabled(bool enabled)
     {
-        using var key = Registry.CurrentUser.CreateSubKey(RunKey, true);
+        if (OperatingSystem.IsWindows())
+        {
+            WriteRegistry(enabled ? Command : null);
+            return;
+        }
+
         if (enabled)
-            key.SetValue(ValueName, Command);
-        else if (key.GetValue(ValueName) != null)
-            key.DeleteValue(ValueName, false);
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(DesktopFile)!);
+            File.WriteAllText(DesktopFile, DesktopEntry);
+        }
+        else if (File.Exists(DesktopFile))
+        {
+            File.Delete(DesktopFile);
+        }
     }
 
     public static void RefreshPath()
@@ -33,13 +61,35 @@ public static class StartupManager
         if (AppPaths.InstanceSuffix.Length > 0) return;
         try
         {
-            using var key = Registry.CurrentUser.OpenSubKey(RunKey, true);
-            if (key?.GetValue(ValueName) is string current && current != Command)
-                key.SetValue(ValueName, Command);
+            if (OperatingSystem.IsWindows())
+            {
+                if (ReadRegistry() is { } current && current != Command) WriteRegistry(Command);
+            }
+            else if (File.Exists(DesktopFile) && File.ReadAllText(DesktopFile) != DesktopEntry)
+            {
+                File.WriteAllText(DesktopFile, DesktopEntry);
+            }
         }
         catch (Exception ex)
         {
             AppLog.Write("Could not refresh the startup entry: " + ex.Message);
         }
+    }
+
+    [SupportedOSPlatform("windows")]
+    private static string? ReadRegistry()
+    {
+        using var key = Registry.CurrentUser.OpenSubKey(RunKey);
+        return key?.GetValue(ValueName) as string;
+    }
+
+    [SupportedOSPlatform("windows")]
+    private static void WriteRegistry(string? command)
+    {
+        using var key = Registry.CurrentUser.CreateSubKey(RunKey, true);
+        if (command != null)
+            key.SetValue(ValueName, command);
+        else if (key.GetValue(ValueName) != null)
+            key.DeleteValue(ValueName, false);
     }
 }

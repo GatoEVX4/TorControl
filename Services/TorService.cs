@@ -389,6 +389,12 @@ public sealed partial class TorService
             RedirectStandardError = true,
             StandardOutputEncoding = Encoding.UTF8
         };
+        if (!OperatingSystem.IsWindows())
+        {
+            var libraries = psi.WorkingDirectory;
+            var existing = Environment.GetEnvironmentVariable("LD_LIBRARY_PATH");
+            psi.Environment["LD_LIBRARY_PATH"] = string.IsNullOrEmpty(existing) ? libraries : libraries + ":" + existing;
+        }
         psi.ArgumentList.Add("-f");
         psi.ArgumentList.Add(torrcPath);
 

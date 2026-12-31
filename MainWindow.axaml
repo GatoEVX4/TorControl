@@ -1,0 +1,1072 @@
+<Window
+    x:Class="TorControl.MainWindow"
+    xmlns="https://github.com/avaloniaui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:controls="using:TorControl.Controls"
+    xmlns:ic="using:FluentIcons.Avalonia"
+    xmlns:vm="using:TorControl.ViewModels"
+    Title="Tor Control"
+    Width="360"
+    Height="600"
+    x:DataType="vm:MainViewModel"
+    Background="Transparent"
+    CanResize="False"
+    FontSize="14"
+    ShowInTaskbar="False"
+    Topmost="True"
+    TransparencyLevelHint="Transparent"
+    WindowDecorations="None"
+    WindowStartupLocation="Manual">
+    <Window.Resources>
+        <DataTemplate x:Key="NodeTemplate" x:DataType="vm:NodeItem">
+            <Grid Margin="0,5" ColumnDefinitions="Auto,*,Auto">
+                <Grid
+                    Width="30"
+                    Height="20"
+                    VerticalAlignment="Center">
+                    <Border
+                        Background="#0FFFFFFF"
+                        CornerRadius="3"
+                        IsVisible="{Binding NoFlag}">
+                        <TextBlock
+                            HorizontalAlignment="Center"
+                            VerticalAlignment="Center"
+                            FontSize="10"
+                            FontWeight="SemiBold"
+                            Foreground="{StaticResource TextSecondaryBrush}"
+                            Text="{Binding CountryCode}" />
+                    </Border>
+                    <Border
+                        Width="{Binding FlagWidth}"
+                        Height="{Binding FlagHeight}"
+                        HorizontalAlignment="Center"
+                        VerticalAlignment="Center"
+                        ClipToBounds="True"
+                        CornerRadius="3"
+                        IsVisible="{Binding HasFlag}">
+                        <Image Source="{Binding Flag}" Stretch="Fill" />
+                    </Border>
+                </Grid>
+                <StackPanel
+                    Grid.Column="1"
+                    Margin="12,0,8,0"
+                    VerticalAlignment="Center">
+                    <TextBlock
+                        FontWeight="SemiBold"
+                        Text="{Binding Nickname}"
+                        TextTrimming="CharacterEllipsis" />
+                    <TextBlock
+                        Classes="secondary"
+                        Text="{Binding Detail}"
+                        TextTrimming="CharacterEllipsis" />
+                </StackPanel>
+                <TextBlock
+                    Grid.Column="2"
+                    VerticalAlignment="Center"
+                    Classes="secondary"
+                    Text="{Binding Role}"
+                    ToolTip.Tip="{Binding RoleTip}" />
+            </Grid>
+        </DataTemplate>
+    </Window.Resources>
+
+    <Window.Styles>
+        <Style Selector="TextBlock.secondary">
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="Foreground" Value="{StaticResource TextSecondaryBrush}" />
+        </Style>
+        <Style Selector="TextBlock.section">
+            <Setter Property="FontSize" Value="11" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Foreground" Value="{StaticResource TextTertiaryBrush}" />
+            <Setter Property="Margin" Value="2,0,0,8" />
+        </Style>
+        <Style Selector="TextBlock.pageTitle">
+            <Setter Property="FontSize" Value="17" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+        </Style>
+        <Style Selector="Border.card">
+            <Setter Property="Background" Value="{StaticResource CardBrush}" />
+            <Setter Property="BorderBrush" Value="{StaticResource CardStrokeBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="4" />
+        </Style>
+        <Style Selector="Border.rule">
+            <Setter Property="Height" Value="1" />
+            <Setter Property="Background" Value="#14FFFFFF" />
+        </Style>
+
+        <Style Selector="Button">
+            <Setter Property="CornerRadius" Value="4" />
+        </Style>
+
+        <Style Selector="Button.primary">
+            <Setter Property="Background" Value="{StaticResource AccentBrush}" />
+            <Setter Property="Foreground" Value="{StaticResource OnAccentBrush}" />
+            <Setter Property="HorizontalContentAlignment" Value="Center" />
+        </Style>
+        <Style Selector="Button.primary:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="#DCDCDC" />
+            <Setter Property="Foreground" Value="{StaticResource OnAccentBrush}" />
+        </Style>
+        <Style Selector="Button.primary:pressed /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="#C4C4C4" />
+            <Setter Property="Foreground" Value="{StaticResource OnAccentBrush}" />
+        </Style>
+        <Style Selector="Button.primary:disabled /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="#3CFFFFFF" />
+            <Setter Property="Foreground" Value="#80000000" />
+        </Style>
+
+        <Style Selector="Button.danger">
+            <Setter Property="Background" Value="#E5484D" />
+            <Setter Property="Foreground" Value="White" />
+        </Style>
+        <Style Selector="Button.danger:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="#D13C41" />
+            <Setter Property="Foreground" Value="White" />
+        </Style>
+        <Style Selector="Button.danger:pressed /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="#B93438" />
+            <Setter Property="Foreground" Value="White" />
+        </Style>
+
+        <Style Selector="Button.subtle">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+        </Style>
+        <Style Selector="Button.subtle:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="{StaticResource SubtleHoverBrush}" />
+        </Style>
+        <Style Selector="Button.subtle:pressed /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="{StaticResource SubtlePressedBrush}" />
+        </Style>
+        <Style Selector="Button.icon">
+            <Setter Property="Width" Value="32" />
+            <Setter Property="Height" Value="32" />
+            <Setter Property="Padding" Value="0" />
+            <Setter Property="HorizontalContentAlignment" Value="Center" />
+            <Setter Property="VerticalContentAlignment" Value="Center" />
+        </Style>
+
+        <Style Selector="Button.pill">
+            <Setter Property="Width" Value="24" />
+            <Setter Property="Height" Value="24" />
+            <Setter Property="MinWidth" Value="0" />
+            <Setter Property="MinHeight" Value="0" />
+            <Setter Property="Margin" Value="2,0,0,0" />
+            <Setter Property="Padding" Value="0" />
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="Foreground" Value="{StaticResource TextSecondaryBrush}" />
+            <Setter Property="HorizontalContentAlignment" Value="Center" />
+            <Setter Property="VerticalContentAlignment" Value="Center" />
+        </Style>
+        <Style Selector="Button.pill:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="{StaticResource SubtleHoverBrush}" />
+            <Setter Property="Foreground" Value="{StaticResource TextPrimaryBrush}" />
+        </Style>
+        <Style Selector="Button.pill.selected">
+            <Setter Property="Background" Value="{StaticResource AccentBrush}" />
+            <Setter Property="Foreground" Value="{StaticResource OnAccentBrush}" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+        </Style>
+        <Style Selector="Button.pill.selected:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="{StaticResource AccentBrush}" />
+            <Setter Property="Foreground" Value="{StaticResource OnAccentBrush}" />
+        </Style>
+
+        <Style Selector="Button.tab">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="Padding" Value="2,4,2,0" />
+            <Setter Property="MinHeight" Value="0" />
+            <Setter Property="FontSize" Value="11" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Foreground" Value="{StaticResource TextTertiaryBrush}" />
+        </Style>
+        <Style Selector="Button.tab:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="Foreground" Value="{StaticResource TextPrimaryBrush}" />
+        </Style>
+        <Style Selector="Button.tab:pressed /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="Transparent" />
+        </Style>
+        <Style Selector="Button.tab.active">
+            <Setter Property="Foreground" Value="{StaticResource TextPrimaryBrush}" />
+        </Style>
+        <Style Selector="Button.tab Border.underline">
+            <Setter Property="Height" Value="2" />
+            <Setter Property="Margin" Value="0,3,0,0" />
+            <Setter Property="CornerRadius" Value="1" />
+            <Setter Property="Background" Value="Transparent" />
+        </Style>
+        <Style Selector="Button.tab.active Border.underline">
+            <Setter Property="Background" Value="{StaticResource AccentBrush}" />
+        </Style>
+
+        <Style Selector="ToggleSwitch">
+            <Setter Property="OnContent" Value="" />
+            <Setter Property="OffContent" Value="" />
+            <Setter Property="MinWidth" Value="0" />
+            <Setter Property="Margin" Value="0" />
+        </Style>
+
+        <Style Selector="TextBox">
+            <Setter Property="SelectionBrush" Value="#55FFFFFF" />
+            <Setter Property="SelectionForegroundBrush" Value="{StaticResource TextPrimaryBrush}" />
+            <Setter Property="CaretBrush" Value="{StaticResource TextPrimaryBrush}" />
+        </Style>
+
+        <Style Selector="TextBox.inline">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="BorderBrush" Value="Transparent" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="MinHeight" Value="0" />
+            <Setter Property="Padding" Value="4,2" />
+            <Setter Property="Margin" Value="-5,0,0,0" />
+        </Style>
+        <Style Selector="TextBox.inline:pointerover /template/ Border#PART_BorderElement">
+            <Setter Property="Background" Value="{StaticResource SubtleHoverBrush}" />
+            <Setter Property="BorderBrush" Value="Transparent" />
+        </Style>
+        <Style Selector="TextBox.inline:focus /template/ Border#PART_BorderElement">
+            <Setter Property="Background" Value="#14FFFFFF" />
+            <Setter Property="BorderBrush" Value="#30FFFFFF" />
+            <Setter Property="BorderThickness" Value="1" />
+        </Style>
+
+        <Style Selector="Border.page">
+            <Setter Property="Background" Value="{StaticResource AppBackgroundBrush}" />
+            <Setter Property="CornerRadius" Value="7" />
+            <Setter Property="Opacity" Value="0" />
+            <Setter Property="IsHitTestVisible" Value="False" />
+            <Setter Property="RenderTransform" Value="translateY(600px)" />
+            <Setter Property="Transitions">
+                <Transitions>
+                    <DoubleTransition Property="Opacity" Duration="0:0:0.26" />
+                    <TransformOperationsTransition
+                        Easing="CubicEaseOut"
+                        Property="RenderTransform"
+                        Duration="0:0:0.32" />
+                </Transitions>
+            </Setter>
+        </Style>
+        <Style Selector="Border.page.open">
+            <Setter Property="Opacity" Value="1" />
+            <Setter Property="IsHitTestVisible" Value="True" />
+            <Setter Property="RenderTransform" Value="translateY(0px)" />
+        </Style>
+
+        <Style Selector="DockPanel.main">
+            <Setter Property="Opacity" Value="1" />
+            <Setter Property="Transitions">
+                <Transitions>
+                    <DoubleTransition Property="Opacity" Duration="0:0:0.26" />
+                </Transitions>
+            </Setter>
+        </Style>
+        <Style Selector="DockPanel.main.covered">
+            <Setter Property="Opacity" Value="0.2" />
+            <Setter Property="IsHitTestVisible" Value="False" />
+        </Style>
+    </Window.Styles>
+
+    <Border
+        Background="{StaticResource AppBackgroundBrush}"
+        BorderBrush="#454545"
+        BorderThickness="1"
+        ClipToBounds="True"
+        CornerRadius="8">
+        <Grid>
+            <DockPanel
+                x:Name="MainPage"
+                Margin="16"
+                Classes="main">
+                <Grid ColumnDefinitions="Auto,*,Auto,Auto,Auto,Auto" DockPanel.Dock="Top">
+                    <Ellipse
+                        Width="10"
+                        Height="10"
+                        Margin="2,0,12,0"
+                        VerticalAlignment="Center"
+                        Fill="{Binding StatusBrush}" />
+                    <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                        <TextBlock Classes="pageTitle" Text="Tor" />
+                        <TextBlock
+                            Classes="secondary"
+                            Text="{Binding StatusText}"
+                            TextTrimming="CharacterEllipsis" />
+                    </StackPanel>
+                    <Button
+                        Grid.Column="2"
+                        Margin="0,0,2,0"
+                        AutomationProperties.Name="Onion sites"
+                        Classes="subtle icon"
+                        Command="{Binding OpenSitesCommand}"
+                        ToolTip.Tip="Onion sites">
+                        <ic:SymbolIcon FontSize="16" Symbol="Globe" />
+                    </Button>
+                    <Button
+                        Grid.Column="3"
+                        Margin="0,0,6,0"
+                        AutomationProperties.Name="Settings"
+                        Classes="subtle icon"
+                        Command="{Binding OpenSettingsCommand}"
+                        ToolTip.Tip="Settings">
+                        <ic:SymbolIcon FontSize="16" Symbol="Settings" />
+                    </Button>
+                    <Button
+                        x:Name="ConnectButton"
+                        Grid.Column="4"
+                        Height="32"
+                        MinWidth="104"
+                        Padding="10,0"
+                        AutomationProperties.Name="{Binding ConnectText}"
+                        Classes="primary"
+                        Command="{Binding ToggleConnectionCommand}"
+                        CornerRadius="4,0,0,4">
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <ic:SymbolIcon FontSize="16" Symbol="Power" />
+                            <TextBlock VerticalAlignment="Center" Text="{Binding ConnectText}" />
+                        </StackPanel>
+                    </Button>
+                    <Button
+                        Grid.Column="5"
+                        Width="30"
+                        Height="32"
+                        Margin="1,0,0,0"
+                        Padding="0"
+                        AutomationProperties.Name="More actions"
+                        Classes="primary"
+                        CornerRadius="0,4,4,0"
+                        ToolTip.Tip="More actions">
+                        <ic:SymbolIcon FontSize="12" Symbol="ChevronDown" />
+                        <Button.Flyout>
+                            <MenuFlyout Placement="BottomEdgeAlignedRight">
+                                <MenuItem
+                                    Command="{Binding NewCircuitCommand}"
+                                    Header="New circuit"
+                                    IsEnabled="{Binding IsRunning}">
+                                    <MenuItem.Icon>
+                                        <ic:SymbolIcon FontSize="16" Symbol="ArrowSync" />
+                                    </MenuItem.Icon>
+                                </MenuItem>
+                                <MenuItem
+                                    Command="{Binding TestConnectionCommand}"
+                                    Header="Check Tor"
+                                    IsEnabled="{Binding IsRunning}">
+                                    <MenuItem.Icon>
+                                        <ic:SymbolIcon FontSize="16" Symbol="ShieldCheckmark" />
+                                    </MenuItem.Icon>
+                                </MenuItem>
+                                <MenuItem Command="{Binding ExitCommand}" Header="Exit">
+                                    <MenuItem.Icon>
+                                        <ic:SymbolIcon FontSize="16" Symbol="Dismiss" />
+                                    </MenuItem.Icon>
+                                </MenuItem>
+                            </MenuFlyout>
+                        </Button.Flyout>
+                    </Button>
+                </Grid>
+
+                <Border
+                    Margin="0,12,0,0"
+                    Padding="12,8"
+                    Background="#33F06464"
+                    CornerRadius="6"
+                    DockPanel.Dock="Top"
+                    IsVisible="{Binding HasError}">
+                    <TextBlock
+                        FontSize="12"
+                        Foreground="#FFF4A5A5"
+                        Text="{Binding ErrorMessage}"
+                        TextWrapping="Wrap" />
+                </Border>
+
+                <Border
+                    Margin="0,12,0,0"
+                    Padding="12,8"
+                    Background="#297DDC8C"
+                    Classes.failed="{Binding !TestOk}"
+                    CornerRadius="6"
+                    DockPanel.Dock="Top"
+                    IsVisible="{Binding HasTestMessage}">
+                    <Border.Styles>
+                        <Style Selector="Border.failed">
+                            <Setter Property="Background" Value="#33F06464" />
+                        </Style>
+                    </Border.Styles>
+                    <TextBlock
+                        FontSize="12"
+                        Text="{Binding TestMessage}"
+                        TextWrapping="Wrap" />
+                </Border>
+
+                <Border
+                    Margin="0,12,0,0"
+                    Padding="14,10,14,12"
+                    Classes="card"
+                    DockPanel.Dock="Bottom">
+                    <Grid ColumnDefinitions="Auto,Auto,*" RowDefinitions="Auto,Auto">
+                        <StackPanel Orientation="Horizontal" ToolTip.Tip="Download">
+                            <ic:SymbolIcon
+                                Margin="0,0,4,0"
+                                FontSize="12"
+                                Symbol="ArrowDown" />
+                            <TextBlock
+                                MinWidth="74"
+                                VerticalAlignment="Center"
+                                FontSize="12"
+                                FontWeight="SemiBold"
+                                Text="{Binding DownloadRate}" />
+                        </StackPanel>
+                        <StackPanel
+                            Grid.Column="1"
+                            Orientation="Horizontal"
+                            ToolTip.Tip="Upload">
+                            <ic:SymbolIcon
+                                Margin="0,0,4,0"
+                                FontSize="12"
+                                Foreground="#FF7DDC8C"
+                                Symbol="ArrowUp" />
+                            <TextBlock
+                                VerticalAlignment="Center"
+                                FontSize="12"
+                                FontWeight="SemiBold"
+                                Text="{Binding UploadRate}" />
+                        </StackPanel>
+                        <TextBlock
+                            Grid.Column="2"
+                            HorizontalAlignment="Right"
+                            VerticalAlignment="Center"
+                            Classes="secondary"
+                            Text="{Binding SessionTraffic}"
+                            ToolTip.Tip="Total traffic this session" />
+                        <controls:TrafficGraph
+                            Grid.Row="1"
+                            Grid.ColumnSpan="3"
+                            Height="38"
+                            Margin="0,8,0,0"
+                            Samples="{Binding TrafficSamples}" />
+                    </Grid>
+                </Border>
+
+                <Border
+                    Margin="0,16,0,0"
+                    Padding="14,12"
+                    Classes="card">
+                    <Grid RowDefinitions="Auto,*,Auto">
+                        <Grid Margin="0,0,0,10" ColumnDefinitions="*,Auto">
+                            <StackPanel
+                                VerticalAlignment="Center"
+                                Orientation="Horizontal"
+                                Spacing="14">
+                                <Button
+                                    Classes="tab"
+                                    Classes.active="{Binding IsOnionTab}"
+                                    Command="{Binding ShowOnionTabCommand}">
+                                    <StackPanel>
+                                        <TextBlock Text="ONION" />
+                                        <Border Classes="underline" />
+                                    </StackPanel>
+                                </Button>
+                                <Button
+                                    Classes="tab"
+                                    Classes.active="{Binding IsClearnetTab}"
+                                    Command="{Binding ShowClearnetTabCommand}">
+                                    <StackPanel>
+                                        <TextBlock Text="CLEARNET" />
+                                        <Border Classes="underline" />
+                                    </StackPanel>
+                                </Button>
+                            </StackPanel>
+                            <ItemsControl
+                                Grid.Column="1"
+                                VerticalAlignment="Center"
+                                IsVisible="{Binding IsClearnetTab}"
+                                ItemsSource="{Binding HopOptions}"
+                                ToolTip.Tip="Number of relays">
+                                <ItemsControl.ItemsPanel>
+                                    <ItemsPanelTemplate>
+                                        <StackPanel Orientation="Horizontal" />
+                                    </ItemsPanelTemplate>
+                                </ItemsControl.ItemsPanel>
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate x:DataType="vm:HopOption">
+                                        <Button
+                                            Classes="pill"
+                                            Classes.selected="{Binding IsSelected}"
+                                            Command="{Binding $parent[ItemsControl].((vm:MainViewModel)DataContext).SelectHopsCommand}"
+                                            CommandParameter="{Binding Value}"
+                                            Content="{Binding Value}" />
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </Grid>
+
+                        <Border
+                            Grid.Row="1"
+                            MinHeight="96"
+                            Margin="0,0,0,8"
+                            Background="#08FFFFFF"
+                            ClipToBounds="True"
+                            CornerRadius="6">
+                            <controls:CircuitMap Margin="1" Nodes="{Binding MapNodes}" />
+                        </Border>
+
+                        <StackPanel Grid.Row="2" IsVisible="{Binding IsClearnetTab}">
+                            <Grid Margin="0,0,0,4" ColumnDefinitions="*,Auto">
+                                <TextBlock
+                                    Margin="2,0,0,0"
+                                    VerticalAlignment="Center"
+                                    Classes="secondary"
+                                    Text="Exit country" />
+                                <ComboBox
+                                    Grid.Column="1"
+                                    Width="190"
+                                    MinHeight="28"
+                                    Padding="10,3"
+                                    AutomationProperties.Name="Exit country"
+                                    FontSize="12"
+                                    ItemsSource="{Binding ExitCountryOptions}"
+                                    MaxDropDownHeight="280"
+                                    SelectedItem="{Binding SelectedExitCountry, Mode=TwoWay}">
+                                    <ComboBox.ItemTemplate>
+                                        <DataTemplate x:DataType="vm:ExitCountryOption">
+                                            <TextBlock Text="{Binding Label}" />
+                                        </DataTemplate>
+                                    </ComboBox.ItemTemplate>
+                                </ComboBox>
+                            </Grid>
+
+                            <TextBlock
+                                Margin="2,4,0,6"
+                                Classes="secondary"
+                                IsVisible="{Binding ShowEmptyHint}"
+                                Text="No active circuit" />
+
+                            <ScrollViewer MaxHeight="184" Margin="0,0,-12,0">
+                                <ItemsControl
+                                    Margin="0,0,12,0"
+                                    ItemTemplate="{StaticResource NodeTemplate}"
+                                    ItemsSource="{Binding Nodes}" />
+                            </ScrollViewer>
+
+                            <TextBlock
+                                Margin="2,6,0,0"
+                                Classes="secondary"
+                                FontSize="11"
+                                IsVisible="{Binding HasCircuitNote}"
+                                Text="{Binding CircuitNote}"
+                                TextWrapping="Wrap" />
+                        </StackPanel>
+
+                        <StackPanel Grid.Row="2" IsVisible="{Binding IsOnionTab}">
+                            <TextBlock
+                                Margin="2,4,0,6"
+                                Classes="secondary"
+                                IsVisible="{Binding NoOnionCircuit}"
+                                Text="Open an onion site to see its circuit" />
+
+                            <ScrollViewer MaxHeight="184" Margin="0,0,-12,0">
+                                <ItemsControl
+                                    Margin="0,0,12,0"
+                                    ItemTemplate="{StaticResource NodeTemplate}"
+                                    ItemsSource="{Binding OnionNodes}" />
+                            </ScrollViewer>
+                        </StackPanel>
+                    </Grid>
+                </Border>
+            </DockPanel>
+
+            <ProgressBar
+                Height="2"
+                MinHeight="2"
+                Margin="14,1,14,0"
+                VerticalAlignment="Top"
+                Background="#26F5F5F5"
+                Foreground="{StaticResource AccentBrush}"
+                IsHitTestVisible="False"
+                IsIndeterminate="{Binding ProgressIndeterminate}"
+                IsVisible="{Binding ShowProgress}"
+                Maximum="100"
+                Value="{Binding Bootstrap}" />
+
+            <Border
+                x:Name="SettingsPage"
+                Classes="page"
+                Classes.open="{Binding IsSettingsOpen}"
+                IsEnabled="{Binding IsSettingsOpen}">
+                <DockPanel Margin="16,16,16,12">
+                    <StackPanel
+                        Margin="0,0,0,16"
+                        DockPanel.Dock="Top"
+                        Orientation="Horizontal">
+                        <Button
+                            AutomationProperties.Name="Back"
+                            Classes="subtle icon"
+                            Command="{Binding CloseSettingsCommand}"
+                            ToolTip.Tip="Back">
+                            <ic:SymbolIcon FontSize="16" Symbol="ArrowLeft" />
+                        </Button>
+                        <TextBlock
+                            Margin="10,0,0,0"
+                            VerticalAlignment="Center"
+                            Classes="pageTitle"
+                            Text="Settings" />
+                    </StackPanel>
+
+                    <TextBlock
+                        Margin="2,10,0,4"
+                        Classes="secondary"
+                        DockPanel.Dock="Bottom"
+                        FontSize="11"
+                        Text="{Binding Footer}" />
+
+                    <ScrollViewer>
+                        <StackPanel>
+                            <TextBlock Classes="section" Text="CONNECTION" />
+                            <Border
+                                Margin="0,0,0,16"
+                                Padding="14,12,14,6"
+                                Classes="card">
+                                <StackPanel>
+                                    <Grid ColumnDefinitions="Auto,*">
+                                        <TextBlock
+                                            Margin="2,0,10,0"
+                                            VerticalAlignment="Center"
+                                            Foreground="{StaticResource TextSecondaryBrush}"
+                                            Text="127.0.0.1 :" />
+                                        <NumericUpDown
+                                            Grid.Column="1"
+                                            AutomationProperties.Name="SOCKS port"
+                                            FormatString="0"
+                                            Increment="1"
+                                            Maximum="65535"
+                                            Minimum="1"
+                                            ShowButtonSpinner="False"
+                                            Value="{Binding SocksPort, Mode=TwoWay}" />
+                                    </Grid>
+                                    <Border Margin="0,12,0,0" Classes="rule" />
+                                    <Grid Margin="0,8" ColumnDefinitions="*,Auto">
+                                        <StackPanel VerticalAlignment="Center">
+                                            <TextBlock Text="Bridges" />
+                                            <TextBlock
+                                                Classes="secondary"
+                                                Text="For networks that block Tor"
+                                                TextWrapping="Wrap" />
+                                        </StackPanel>
+                                        <ComboBox
+                                            Grid.Column="1"
+                                            Width="126"
+                                            VerticalAlignment="Center"
+                                            AutomationProperties.Name="Bridges"
+                                            ItemsSource="{Binding BridgeOptions}"
+                                            SelectedItem="{Binding SelectedBridge, Mode=TwoWay}">
+                                            <ComboBox.ItemTemplate>
+                                                <DataTemplate x:DataType="vm:BridgeOption">
+                                                    <TextBlock Text="{Binding Label}" />
+                                                </DataTemplate>
+                                            </ComboBox.ItemTemplate>
+                                        </ComboBox>
+                                    </Grid>
+                                    <StackPanel Margin="0,0,0,8" IsVisible="{Binding IsCustomBridge}">
+                                        <TextBox
+                                            Height="84"
+                                            AcceptsReturn="True"
+                                            AutomationProperties.Name="Custom bridges"
+                                            FontSize="12"
+                                            PlaceholderText="One bridge line per row"
+                                            Text="{Binding CustomBridges, Mode=TwoWay}"
+                                            TextWrapping="NoWrap" />
+                                        <TextBlock
+                                            Margin="2,6,0,0"
+                                            FontSize="12"
+                                            Foreground="#FFF4A5A5"
+                                            IsVisible="{Binding HasBridgeError}"
+                                            Text="{Binding BridgeError}"
+                                            TextWrapping="Wrap" />
+                                        <Button
+                                            Margin="0,8,0,0"
+                                            HorizontalAlignment="Stretch"
+                                            HorizontalContentAlignment="Center"
+                                            Command="{Binding ApplyCustomBridgesCommand}"
+                                            Content="Use these bridges" />
+                                    </StackPanel>
+                                </StackPanel>
+                            </Border>
+
+                            <TextBlock Classes="section" Text="GENERAL" />
+                            <Border Padding="14,6" Classes="card">
+                                <StackPanel>
+                                    <Grid Margin="0,8" ColumnDefinitions="*,Auto">
+                                        <StackPanel VerticalAlignment="Center">
+                                            <TextBlock Text="Start with the system" />
+                                            <TextBlock Classes="secondary" Text="Launch minimized to the tray" />
+                                        </StackPanel>
+                                        <ToggleSwitch
+                                            Grid.Column="1"
+                                            AutomationProperties.Name="Start with the system"
+                                            IsChecked="{Binding StartWithWindows, Mode=TwoWay}" />
+                                    </Grid>
+                                    <Border Classes="rule" />
+                                    <Grid Margin="0,8" ColumnDefinitions="*,Auto">
+                                        <StackPanel VerticalAlignment="Center">
+                                            <TextBlock Text="Connect on launch" />
+                                            <TextBlock Classes="secondary" Text="Start Tor when the app opens" />
+                                        </StackPanel>
+                                        <ToggleSwitch
+                                            Grid.Column="1"
+                                            AutomationProperties.Name="Connect on launch"
+                                            IsChecked="{Binding AutoConnect, Mode=TwoWay}" />
+                                    </Grid>
+                                    <Border Classes="rule" />
+                                    <Grid Margin="0,8" ColumnDefinitions="*,Auto">
+                                        <StackPanel VerticalAlignment="Center">
+                                            <TextBlock Text="Keep window open" />
+                                            <TextBlock Classes="secondary" Text="Don't hide when clicking outside" />
+                                        </StackPanel>
+                                        <ToggleSwitch
+                                            Grid.Column="1"
+                                            AutomationProperties.Name="Keep window open"
+                                            IsChecked="{Binding KeepOpen, Mode=TwoWay}" />
+                                    </Grid>
+                                    <Border Classes="rule" />
+                                    <Grid Margin="0,8" ColumnDefinitions="*,Auto">
+                                        <StackPanel VerticalAlignment="Center">
+                                            <TextBlock Text="Hide node IPs" />
+                                            <TextBlock
+                                                Classes="secondary"
+                                                Text="Show only the country in the circuit list"
+                                                TextWrapping="Wrap" />
+                                        </StackPanel>
+                                        <ToggleSwitch
+                                            Grid.Column="1"
+                                            AutomationProperties.Name="Hide node IPs"
+                                            IsChecked="{Binding HideNodeAddresses, Mode=TwoWay}" />
+                                    </Grid>
+                                </StackPanel>
+                            </Border>
+
+                            <TextBlock
+                                Margin="2,16,0,8"
+                                Classes="section"
+                                Text="DATA" />
+                            <Border Padding="14,6" Classes="card">
+                                <Grid Margin="0,8" ColumnDefinitions="*,Auto">
+                                    <StackPanel Margin="0,0,10,0" VerticalAlignment="Center">
+                                        <TextBlock Text="Delete all app data" />
+                                        <TextBlock
+                                            Classes="secondary"
+                                            Text="Removes Tor, settings, onion sites, cache and logs, then closes the app"
+                                            TextWrapping="Wrap" />
+                                    </StackPanel>
+                                    <Button
+                                        Grid.Column="1"
+                                        VerticalAlignment="Center"
+                                        Classes="danger"
+                                        Click="OnDeleteDataClick"
+                                        Content="Delete" />
+                                </Grid>
+                            </Border>
+                        </StackPanel>
+                    </ScrollViewer>
+                </DockPanel>
+            </Border>
+
+            <Border
+                x:Name="SitesPage"
+                Classes="page"
+                Classes.open="{Binding IsSitesOpen}"
+                IsEnabled="{Binding IsSitesOpen}">
+                <DockPanel Margin="16,16,16,12">
+                    <StackPanel
+                        Margin="0,0,0,16"
+                        DockPanel.Dock="Top"
+                        Orientation="Horizontal">
+                        <Button
+                            AutomationProperties.Name="Back"
+                            Classes="subtle icon"
+                            Command="{Binding CloseSitesCommand}"
+                            ToolTip.Tip="Back">
+                            <ic:SymbolIcon FontSize="16" Symbol="ArrowLeft" />
+                        </Button>
+                        <TextBlock
+                            Margin="10,0,0,0"
+                            VerticalAlignment="Center"
+                            Classes="pageTitle"
+                            Text="Onion sites" />
+                    </StackPanel>
+
+                    <Border
+                        Margin="0,0,0,12"
+                        Padding="12,8"
+                        Background="#33F06464"
+                        CornerRadius="6"
+                        DockPanel.Dock="Top"
+                        IsVisible="{Binding HasSiteError}">
+                        <TextBlock
+                            FontSize="12"
+                            Foreground="#FFF4A5A5"
+                            Text="{Binding SiteError}"
+                            TextWrapping="Wrap" />
+                    </Border>
+
+                    <Grid>
+                        <DockPanel IsVisible="{Binding IsSiteListMode}">
+                            <StackPanel DockPanel.Dock="Bottom">
+                                <Button
+                                    HorizontalAlignment="Stretch"
+                                    AutomationProperties.Name="New site"
+                                    Classes="primary"
+                                    Command="{Binding ShowAddSiteCommand}">
+                                    <StackPanel Orientation="Horizontal" Spacing="8">
+                                        <ic:SymbolIcon FontSize="16" Symbol="Add" />
+                                        <TextBlock VerticalAlignment="Center" Text="New site" />
+                                    </StackPanel>
+                                </Button>
+                                <TextBlock
+                                    Margin="2,10,0,4"
+                                    Classes="secondary"
+                                    FontSize="11"
+                                    Text="Sites are online while Tor is connected. Anyone who has the address can reach the local port."
+                                    TextWrapping="Wrap" />
+                            </StackPanel>
+                            <TextBlock
+                                Classes="section"
+                                DockPanel.Dock="Top"
+                                Text="YOUR SITES" />
+                            <TextBlock
+                                Margin="2,0,0,16"
+                                Classes="secondary"
+                                DockPanel.Dock="Top"
+                                IsVisible="{Binding NoOnionSites}"
+                                Text="No sites yet. Add one to publish a local server as a .onion address."
+                                TextWrapping="Wrap" />
+                            <ScrollViewer Margin="0,0,0,8" IsVisible="{Binding HasOnionSites}">
+                                <ItemsControl ItemsSource="{Binding OnionSites}">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate x:DataType="vm:OnionSiteItem">
+                                            <Border
+                                                Margin="0,0,0,8"
+                                                Padding="12,8,8,10"
+                                                Classes="card">
+                                                <StackPanel>
+                                                    <Grid ColumnDefinitions="Auto,*,Auto,Auto">
+                                                        <Ellipse
+                                                            Width="8"
+                                                            Height="8"
+                                                            Margin="2,0,10,0"
+                                                            VerticalAlignment="Center"
+                                                            Fill="{Binding StatusBrush}" />
+                                                        <TextBox
+                                                            Grid.Column="1"
+                                                            VerticalAlignment="Center"
+                                                            AutomationProperties.Name="Site name"
+                                                            Classes="inline"
+                                                            MaxLength="40"
+                                                            Tag="SiteName"
+                                                            Text="{Binding Name, Mode=TwoWay, UpdateSourceTrigger=LostFocus}"
+                                                            ToolTip.Tip="Click to rename" />
+                                                        <ToggleSwitch
+                                                            Grid.Column="2"
+                                                            Margin="8,0,0,0"
+                                                            VerticalAlignment="Center"
+                                                            AutomationProperties.Name="Publish this site"
+                                                            IsChecked="{Binding IsEnabled, Mode=TwoWay}"
+                                                            ToolTip.Tip="Publish this site" />
+                                                        <Button
+                                                            Grid.Column="3"
+                                                            Margin="4,0,0,0"
+                                                            AutomationProperties.Name="Delete site"
+                                                            Classes="subtle icon"
+                                                            Click="OnRemoveSiteClick"
+                                                            ToolTip.Tip="Delete site">
+                                                            <ic:SymbolIcon FontSize="16" Symbol="Delete" />
+                                                        </Button>
+                                                    </Grid>
+                                                    <Grid Margin="2,2,0,0" ColumnDefinitions="*,Auto,Auto">
+                                                        <TextBlock
+                                                            VerticalAlignment="Center"
+                                                            FontSize="12"
+                                                            Text="{Binding DisplayAddress}"
+                                                            TextTrimming="CharacterEllipsis"
+                                                            ToolTip.Tip="{Binding FullAddress}" />
+                                                        <Button
+                                                            Grid.Column="1"
+                                                            Margin="4,0,0,0"
+                                                            AutomationProperties.Name="Copy address"
+                                                            Classes="subtle icon"
+                                                            Command="{Binding $parent[ItemsControl].((vm:MainViewModel)DataContext).CopySiteAddressCommand}"
+                                                            CommandParameter="{Binding}"
+                                                            IsVisible="{Binding HasAddress}"
+                                                            ToolTip.Tip="Copy address">
+                                                            <Panel>
+                                                                <ic:SymbolIcon
+                                                                    FontSize="16"
+                                                                    IsVisible="{Binding !Copied}"
+                                                                    Symbol="Copy" />
+                                                                <ic:SymbolIcon
+                                                                    FontSize="16"
+                                                                    IsVisible="{Binding Copied}"
+                                                                    Symbol="Checkmark" />
+                                                            </Panel>
+                                                        </Button>
+                                                        <Button
+                                                            Grid.Column="2"
+                                                            Margin="4,0,0,0"
+                                                            AutomationProperties.Name="Export private key"
+                                                            Classes="subtle icon"
+                                                            Click="OnExportSiteKeyClick"
+                                                            IsVisible="{Binding HasKey}"
+                                                            ToolTip.Tip="Export private key (backup)">
+                                                            <ic:SymbolIcon FontSize="16" Symbol="ArrowDownload" />
+                                                        </Button>
+                                                    </Grid>
+                                                    <TextBlock
+                                                        Margin="2,2,0,0"
+                                                        Classes="secondary"
+                                                        Text="{Binding Detail}"
+                                                        TextWrapping="Wrap" />
+                                                </StackPanel>
+                                            </Border>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </ScrollViewer>
+                        </DockPanel>
+
+                        <StackPanel IsVisible="{Binding IsAddingSite}">
+                            <TextBlock Classes="section" Text="NEW SITE" />
+                            <Border Padding="14,12" Classes="card">
+                                <StackPanel>
+                                    <TextBox
+                                        AutomationProperties.Name="New site name"
+                                        MaxLength="40"
+                                        PlaceholderText="Name"
+                                        Text="{Binding NewSiteName, Mode=TwoWay}" />
+                                    <Grid Margin="0,10,0,0" ColumnDefinitions="*,10,*">
+                                        <StackPanel>
+                                            <TextBlock
+                                                Margin="2,0,0,4"
+                                                Classes="secondary"
+                                                Text="Onion port" />
+                                            <NumericUpDown
+                                                AutomationProperties.Name="Onion port"
+                                                FormatString="0"
+                                                Increment="1"
+                                                Maximum="65535"
+                                                Minimum="1"
+                                                ShowButtonSpinner="False"
+                                                Value="{Binding NewSiteOnionPort, Mode=TwoWay}" />
+                                        </StackPanel>
+                                        <StackPanel Grid.Column="2">
+                                            <TextBlock
+                                                Margin="2,0,0,4"
+                                                Classes="secondary"
+                                                Text="Local port (127.0.0.1)" />
+                                            <NumericUpDown
+                                                AutomationProperties.Name="Local port"
+                                                FormatString="0"
+                                                Increment="1"
+                                                Maximum="65535"
+                                                Minimum="1"
+                                                ShowButtonSpinner="False"
+                                                Value="{Binding NewSiteLocalPort, Mode=TwoWay}" />
+                                        </StackPanel>
+                                    </Grid>
+                                    <Grid Margin="0,10,0,0" ColumnDefinitions="*,Auto,Auto">
+                                        <StackPanel Margin="2,0,8,0" VerticalAlignment="Center">
+                                            <TextBlock Classes="secondary" Text="Private key" />
+                                            <TextBlock
+                                                FontSize="12"
+                                                Text="{Binding NewSiteKeyLabel}"
+                                                TextTrimming="CharacterEllipsis" />
+                                        </StackPanel>
+                                        <Button
+                                            Grid.Column="1"
+                                            VerticalAlignment="Center"
+                                            Click="OnChooseSiteKeyClick"
+                                            Content="Use existing…"
+                                            ToolTip.Tip="Keep an address you already own by picking its hs_ed25519_secret_key file" />
+                                        <Button
+                                            Grid.Column="2"
+                                            Margin="4,0,0,0"
+                                            AutomationProperties.Name="Generate a new key instead"
+                                            Classes="subtle icon"
+                                            Command="{Binding ClearSiteKeyCommand}"
+                                            IsVisible="{Binding HasSiteKey}"
+                                            ToolTip.Tip="Generate a new key instead">
+                                            <ic:SymbolIcon FontSize="16" Symbol="Dismiss" />
+                                        </Button>
+                                    </Grid>
+                                    <Button
+                                        Margin="0,12,0,0"
+                                        HorizontalAlignment="Stretch"
+                                        AutomationProperties.Name="Add site"
+                                        Classes="primary"
+                                        Command="{Binding AddSiteCommand}">
+                                        <StackPanel Orientation="Horizontal" Spacing="8">
+                                            <ic:SymbolIcon FontSize="16" Symbol="Add" />
+                                            <TextBlock VerticalAlignment="Center" Text="Add site" />
+                                        </StackPanel>
+                                    </Button>
+                                </StackPanel>
+                            </Border>
+                            <Button
+                                Margin="0,8,0,0"
+                                HorizontalAlignment="Stretch"
+                                HorizontalContentAlignment="Center"
+                                Command="{Binding CancelAddSiteCommand}"
+                                Content="Cancel" />
+                        </StackPanel>
+                    </Grid>
+                </DockPanel>
+            </Border>
+
+            <Border
+                x:Name="DialogOverlay"
+                Background="#B4000000"
+                CornerRadius="7"
+                IsVisible="False">
+                <Border
+                    Margin="20"
+                    Padding="18,16"
+                    VerticalAlignment="Center"
+                    Background="#1C1C1C"
+                    BorderBrush="#30FFFFFF"
+                    BorderThickness="1"
+                    CornerRadius="8">
+                    <StackPanel>
+                        <TextBlock
+                            x:Name="DialogTitle"
+                            FontSize="16"
+                            FontWeight="SemiBold"
+                            TextWrapping="Wrap" />
+                        <TextBlock
+                            x:Name="DialogText"
+                            Margin="0,10,0,0"
+                            Classes="secondary"
+                            FontSize="13"
+                            TextWrapping="Wrap" />
+                        <Grid Margin="0,16,0,0" ColumnDefinitions="*,8,*">
+                            <Button
+                                x:Name="DialogPrimary"
+                                HorizontalAlignment="Stretch"
+                                HorizontalContentAlignment="Center"
+                                Click="OnDialogPrimaryClick" />
+                            <Button
+                                x:Name="DialogClose"
+                                Grid.Column="2"
+                                HorizontalAlignment="Stretch"
+                                HorizontalContentAlignment="Center"
+                                Click="OnDialogCloseClick" />
+                        </Grid>
+                    </StackPanel>
+                </Border>
+            </Border>
+        </Grid>
+    </Border>
+</Window>

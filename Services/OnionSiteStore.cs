@@ -69,8 +69,12 @@ public static class OnionSiteStore
         AppPaths.Ensure();
         var temp = AppPaths.OnionSitesFile + ".tmp";
         File.WriteAllText(temp, JsonSerializer.Serialize(sites, Options));
+        if (!OperatingSystem.IsWindows())
+            File.SetUnixFileMode(temp, UnixFileMode.UserRead | UnixFileMode.UserWrite);
         File.Move(temp, AppPaths.OnionSitesFile, true);
     }
+
+    private const string PlainPrefix = "plain:";
 
     private const string KeyPrefix = "ED25519-V3:";
     private const string TorKeyFileHeader = "== ed25519v1-secret: type0 ==";
@@ -116,13 +120,21 @@ public static class OnionSiteStore
         return file;
     }
 
-    public static string ProtectKey(string key) =>
-        Convert.ToBase64String(ProtectedData.Protect(Encoding.UTF8.GetBytes(key), null, DataProtectionScope.CurrentUser));
+    public static string ProtectKey(string key)
+    {
+        var bytes = Encoding.UTF8.GetBytes(key);
+        return OperatingSystem.IsWindows()
+            ? Convert.ToBase64String(ProtectedData.Protect(bytes, null, DataProtectionScope.CurrentUser))
+            : PlainPrefix + Convert.ToBase64String(bytes);
+    }
 
     public static string? UnprotectKey(string protectedKey)
     {
         try
         {
+            if (protectedKey.StartsWith(PlainPrefix, StringComparison.Ordinal))
+                return Encoding.UTF8.GetString(Convert.FromBase64String(protectedKey[PlainPrefix.Length..]));
+            if (!OperatingSystem.IsWindows()) return null;
             return Encoding.UTF8.GetString(
                 ProtectedData.Unprotect(Convert.FromBase64String(protectedKey), null, DataProtectionScope.CurrentUser));
         }
